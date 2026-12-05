@@ -1,0 +1,551 @@
+// =====================================================================
+//  Estudio Musical · lógica principal
+//  Datos en localStorage. El modelo ya separa "usuario" y "asignadoPor"
+//  para que a futuro haya profesores que asignen tareas a alumnos.
+// =====================================================================
+
+const CLAVE = "estudio-musical-v1";
+const $ = (s, el = document) => el.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const hoyISO = (d = new Date()) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const area = id => AREAS.find(a => a.id === id);
+const fmt = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const MINIMO_RACHA = 10; // minutos por día para contar en la racha
+
+// ---------------- Modelo de datos ----------------
+function dbVacia() {
+  const usuarioId = uid();
+  return {
+    schema: 1,
+    usuarioActual: usuarioId,
+    usuarios: [{
+      id: usuarioId, nombre: "", rol: "alumno", // rol futuro: "profesor"
+      instrumentos: ["piano", "guitarra", "bajo", "produccion"],
+      profesorId: null, creado: new Date().toISOString(),
+    }],
+    progreso: {},     // { [usuarioId]: { [area]: { nivel, puntos, historial:[{nivel, fecha}] } } }
+    sesiones: [],     // { id, usuarioId, fecha, minutos, bloques:[{area,nivel,titulo,minutos,completado}], notas, animo, tipo }
+    intentosOido: [], // { usuarioId, fecha, tipo, nivel, correcta }
+    bocetos: [],      // { id, usuarioId, titulo, tonalidad, tempo, compas, acordes, notas, estado, creado, editado }
+    tareas: [],       // { id, asignadaA, asignadaPor (null = propia), titulo, area, descripcion, vence, estado, creada }
+    rutinaHoy: null,  // { fecha, usuarioId, instrumento, minutos, bloques:[...], idx }
+    ajustes: { minutosRutina: 30, instrumentoHoy: "piano", bpm: 70, configurado: false },
+  };
+}
+let db = cargar();
+function cargar() {
+  try { const d = JSON.parse(localStorage.getItem(CLAVE)); if (d && d.schema) return d; } catch (e) {}
+  return dbVacia();
+}
+function guardar() { localStorage.setItem(CLAVE, JSON.stringify(db)); pintarRacha(); }
+const yo = () => db.usuarios.find(u => u.id === db.usuarioActual);
+const miProgreso = () => (db.progreso[db.usuarioActual] ||= Object.fromEntries(AREAS.map(a => [a.id, { nivel: 1, puntos: 0, historial: [] }])));
+const misSesiones = () => db.sesiones.filter(s => s.usuarioId === db.usuarioActual);
+
+function toast(t) {
+  const el = document.createElement("div"); el.className = "toast"; el.textContent = t;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
+}
+
+// ---------------- Racha ----------------
+function minutosPorDia() {
+  const m = {}; misSesiones().forEach(s => m[s.fecha] = (m[s.fecha] || 0) + s.minutos); return m;
+}
+function racha() {
+  const m = minutosPorDia(); let d = new Date(); let n = 0;
+  if ((m[hoyISO(d)] || 0) < MINIMO_RACHA) d.setDate(d.getDate() - 1); // hoy todavía no cuenta: no rompe la racha
+  while ((m[hoyISO(d)] || 0) >= MINIMO_RACHA) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function mejorRacha() {
+  const dias = Object.entries(minutosPorDia()).filter(([, v]) => v >= MINIMO_RACHA).map(([k]) => k).sort();
+  let best = 0, cur = 0, prev = null;
+  dias.forEach(d => { const t = new Date(d + "T12:00"); cur = prev && (t - prev) / 864e5 === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = t; });
+  return best;
+}
+function pintarRacha() { $("#streakBadge").textContent = `🔥 ${racha()}`; }
+
+// ---------------- Niveles ----------------
+function nivelMinimo() { return Math.min(...Object.values(miProgreso()).map(p => p.nivel)); }
+function precisionOido(nivel) {
+  const xs = db.intentosOido.filter(i => i.usuarioId === db.usuarioActual && i.nivel === nivel).slice(-20);
+  return { n: xs.length, pct: xs.length ? Math.round(100 * xs.filter(i => i.correcta).length / xs.length) : 0 };
+}
+function puedeSubir(areaId) {
+  const p = miProgreso()[areaId];
+  if (p.nivel >= NIVELES.length) return { ok: false, motivo: "Nivel máximo." };
+  if (p.puntos < PUNTOS_POR_NIVEL) return { ok: false, motivo: `Faltan ${PUNTOS_POR_NIVEL - p.puntos} bloques de práctica en este nivel.` };
+  if (p.nivel > nivelMinimo()) return { ok: false, motivo: "Esperá a que las otras áreas te alcancen: todas avanzan juntas (máximo 1 nivel de diferencia)." };
+  if (areaId === "oido") { const pr = precisionOido(p.nivel); if (pr.n < 20 || pr.pct < 80) return { ok: false, motivo: `Oído: necesitás 80% en los últimos 20 ejercicios del nivel (ahora ${pr.pct}% en ${pr.n}).` }; }
+  return { ok: true };
+}
+function sumarPunto(areaId) { const p = miProgreso()[areaId]; p.puntos = Math.min(p.puntos + 1, PUNTOS_POR_NIVEL * 3); }
+
+// ---------------- Rutina diaria ----------------
+const REPARTO = { tecnica: .30, teoria: .15, oido: .15, armonia: .20, composicion: .20 };
+function diaNumero() { return Math.floor(new Date(hoyISO() + "T12:00").getTime() / 864e5); }
+function ejerciciosPara(areaId, nivel, instrumento) {
+  const lista = PLAN[areaId][nivel].ej;
+  const fil = lista.filter(e => e.inst === instrumento || e.inst === "todos");
+  return fil.length ? fil : lista;
+}
+function generarRutina(minutos, instrumento) {
+  const prog = miProgreso(); const dia = diaNumero();
+  const bloques = AREAS.map((a, i) => {
+    const nivel = prog[a.id].nivel;
+    const opciones = ejerciciosPara(a.id, nivel, instrumento);
+    const ej = opciones[(dia + i) % opciones.length];
+    return { area: a.id, nivel, titulo: ej.t, desc: ej.d, minutos: Math.max(3, Math.round(minutos * REPARTO[a.id])), restante: null, completado: false };
+  });
+  // Calentamiento corto antes de todo: clave después de tiempo sin tocar
+  bloques.unshift({ area: "tecnica", nivel: prog.tecnica.nivel, titulo: "Calentamiento", desc: "Estirá suave manos, muñecas y hombros. Después notas largas o acordes lentos, buscando relajación y buen sonido. Nada rápido todavía.", minutos: minutos >= 30 ? 4 : 2, restante: null, completado: false, calentamiento: true });
+  return { fecha: hoyISO(), usuarioId: db.usuarioActual, instrumento, minutos, bloques, idx: 0 };
+}
+function rutina() {
+  if (!db.rutinaHoy || db.rutinaHoy.fecha !== hoyISO() || db.rutinaHoy.usuarioId !== db.usuarioActual) {
+    db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar();
+  }
+  return db.rutinaHoy;
+}
+function sesionDeHoy() {
+  let s = db.sesiones.find(s => s.usuarioId === db.usuarioActual && s.fecha === hoyISO() && s.tipo === "rutina");
+  if (!s) { s = { id: uid(), usuarioId: db.usuarioActual, fecha: hoyISO(), minutos: 0, bloques: [], notas: "", animo: null, tipo: "rutina" }; db.sesiones.push(s); }
+  return s;
+}
+
+// ---------------- Temporizador ----------------
+const T = { corriendo: false, int: null, ultimo: 0 };
+function bloqueActual() { const r = rutina(); return r.bloques[r.idx]; }
+function iniciarTimer() {
+  const b = bloqueActual(); if (!b) return;
+  Sonido.ac();
+  if (b.restante === null) b.restante = b.minutos * 60;
+  T.corriendo = true; T.ultimo = Date.now();
+  clearInterval(T.int);
+  T.int = setInterval(() => {
+    const ahora = Date.now(); const dt = (ahora - T.ultimo) / 1000; T.ultimo = ahora;
+    b.restante = Math.max(0, b.restante - dt);
+    const el = $("#timer"); if (el) el.textContent = fmt(Math.ceil(b.restante));
+    const bar = $("#timerBar"); if (bar) bar.style.width = `${100 - 100 * b.restante / (b.minutos * 60)}%`;
+    if (b.restante <= 0) { pausarTimer(); Sonido.campana(); completarBloque(); }
+    else if (Math.floor(b.restante) % 10 === 0) guardar();
+  }, 250);
+  render();
+}
+function pausarTimer() { T.corriendo = false; clearInterval(T.int); guardar(); render(); }
+function completarBloque(saltar = false) {
+  const r = rutina(); const b = r.bloques[r.idx]; if (!b) return;
+  const hechos = saltar ? Math.round((b.minutos * 60 - (b.restante ?? b.minutos * 60)) / 60) : b.minutos;
+  if (!saltar) { b.completado = true; if (!b.calentamiento) sumarPunto(b.area); }
+  b.restante = 0;
+  const s = sesionDeHoy();
+  s.minutos += hechos;
+  s.bloques.push({ area: b.area, nivel: b.nivel, titulo: b.titulo, minutos: hechos, completado: !saltar });
+  r.idx++;
+  T.corriendo = false; clearInterval(T.int);
+  guardar();
+  if (r.idx >= r.bloques.length) toast("¡Rutina completa! 🎉");
+  render();
+}
+
+// =====================================================================
+//  VISTAS
+// =====================================================================
+let tab = "hoy";
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => irA(b.dataset.tab));
+function irA(t) {
+  tab = t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  window.scrollTo(0, 0); render();
+}
+function render() {
+  const v = $("#view");
+  if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
+}
+
+// ---------------- Bienvenida / diagnóstico ----------------
+function vistaBienvenida() {
+  const sugerido = { tecnica: 1, teoria: 2, oido: 2, armonia: 2, composicion: 1 };
+  return `
+  <h1>Bienvenido 👋</h1>
+  <div class="card">
+    <p>Esta app arma una rutina diaria con <b>técnica, teoría, oído, armonía y composición</b>, y te hace avanzar en las cinco <b>a la vez</b>, por escalones.</p>
+    <p class="muted small">Como venís de un nivel intermedio alto pero sin practicar, te sugiero arrancar abajo en técnica y composición (para recuperar hábito y manos) y un escalón más arriba en el resto. Lo vas a subir rápido si ya lo sabés.</p>
+    <label>¿Cómo te llamo?</label><input id="bNombre" placeholder="Tu nombre" value="${esc(yo().nombre)}">
+    <label>Instrumento principal para la rutina (se cambia cada día)</label>
+    <select id="bInst">${["piano","guitarra","bajo","produccion"].map(i => `<option value="${i}">${nombreInst(i)}</option>`).join("")}</select>
+    <label>Minutos por día</label>
+    <select id="bMin">${[20,30,45,60].map(m => `<option ${m === 30 ? "selected" : ""}>${m}</option>`).join("")}</select>
+    <h2>Nivel de partida por área</h2>
+    ${AREAS.map(a => `<div class="row area-${a.id}" style="margin:6px 0"><span class="grow"><span class="dot"></span>${a.emoji} ${a.nombre}</span>
+      <select id="bN-${a.id}" style="width:auto">${NIVELES.slice(0, 4).map(n => `<option value="${n.n}" ${n.n === sugerido[a.id] ? "selected" : ""}>${n.n} · ${n.nombre}</option>`).join("")}</select></div>`).join("")}
+    <div style="margin-top:16px"><button class="btn primary" id="bOk">Empezar</button></div>
+  </div>`;
+}
+function enlazarBienvenida() {
+  $("#bOk").onclick = () => {
+    yo().nombre = $("#bNombre").value.trim();
+    db.ajustes.instrumentoHoy = $("#bInst").value; db.ajustes.minutosRutina = +$("#bMin").value;
+    const p = miProgreso(); AREAS.forEach(a => { p[a.id].nivel = +$(`#bN-${a.id}`).value; p[a.id].historial.push({ nivel: p[a.id].nivel, fecha: hoyISO(), inicial: true }); });
+    db.ajustes.configurado = true; db.rutinaHoy = null; guardar(); render();
+  };
+}
+const nombreInst = i => ({ piano: "🎹 Piano", guitarra: "🎸 Guitarra", bajo: "🎸 Bajo", produccion: "🎛️ Producción" }[i] || i);
+
+// ---------------- HOY ----------------
+function vistaHoy(v) {
+  const r = rutina(); const b = r.bloques[r.idx]; const hechos = r.bloques.filter(x => x.completado).length;
+  const minHoy = minutosPorDia()[hoyISO()] || 0;
+  const tareas = db.tareas.filter(t => t.asignadaA === db.usuarioActual && t.estado !== "hecha");
+  const saludo = yo().nombre ? `Hola, ${esc(yo().nombre)}` : "Hoy";
+  v.innerHTML = `
+  <h1>${saludo}</h1>
+  <div class="card">
+    <div class="row">
+      <div style="flex:1 1 100%"><b>Rutina de hoy</b><div class="muted small">${hechos}/${r.bloques.length} bloques · ${minHoy} min practicados ${minHoy >= MINIMO_RACHA ? "✅" : `(mínimo para la racha: ${MINIMO_RACHA})`}</div></div>
+      <select id="hInst" style="width:auto">${["piano","guitarra","bajo","produccion"].map(i => `<option value="${i}" ${i === r.instrumento ? "selected" : ""}>${nombreInst(i)}</option>`).join("")}</select>
+      <select id="hMin" style="width:auto">${[20,30,45,60].map(m => `<option value="${m}" ${m === r.minutos ? "selected" : ""}>${m} min</option>`).join("")}</select>
+    </div>
+  </div>
+
+  ${b ? `
+  <div class="card block current area-${b.area}">
+    <div class="row"><span class="dot"></span><b class="grow">${area(b.area).emoji} ${area(b.area).nombre} · ${esc(b.titulo)}</b><span class="chip">Nivel ${b.nivel}</span></div>
+    <p>${esc(b.desc)}</p>
+    <div class="timer" id="timer">${fmt(Math.ceil(b.restante ?? b.minutos * 60))}</div>
+    <div class="bar" style="margin:8px 0 14px"><i id="timerBar" style="width:${b.restante === null ? 0 : 100 - 100 * b.restante / (b.minutos * 60)}%"></i></div>
+    <div class="row" style="justify-content:center">
+      ${T.corriendo ? `<button class="btn" id="tPausa">⏸ Pausar</button>` : `<button class="btn primary" id="tPlay">▶ ${b.restante === null ? "Empezar" : "Seguir"}</button>`}
+      <button class="btn ok" id="tListo">✓ Listo</button>
+      <button class="btn" id="tSaltar" title="Pasa al siguiente sin sumar punto">Saltar</button>
+      ${b.area === "oido" ? `<button class="btn" id="tOido">👂 Abrir ejercicios</button>` : ""}
+      ${b.area === "composicion" ? `<button class="btn" id="tBoceto">✍️ Nuevo boceto</button>` : ""}
+    </div>
+  </div>` : `
+  <div class="card"><h3>🎉 Rutina terminada</h3><p class="muted">¿Cómo te fue? Una línea alcanza: te va a servir para ver tu evolución.</p>
+    <textarea id="hNotas" placeholder="Qué salió bien, qué costó, qué repetir mañana">${esc(sesionDeHoy().notas)}</textarea>
+    <div class="row" style="margin-top:8px">${["😣","😐","🙂","😄"].map((e, i) => `<button class="btn sm" data-animo="${i}" style="${sesionDeHoy().animo === i ? "border-color:var(--accent)" : ""}">${e}</button>`).join("")}
+    <span class="grow"></span><button class="btn primary" id="hGuardarNotas">Guardar</button></div></div>`}
+
+  <h2>Bloques</h2>
+  ${r.bloques.map((x, i) => `<div class="card block area-${x.area} ${x.completado ? "done" : ""} ${i === r.idx ? "current" : ""}" style="padding:10px 14px">
+    <div class="row"><span class="grow">${x.completado ? "✅" : i < r.idx ? "⏭️" : "⬜"} <b>${area(x.area).nombre}</b> · ${esc(x.titulo)}</span><span class="muted small">${x.minutos} min</span></div></div>`).join("")}
+
+  <h2>Metrónomo</h2>
+  <div class="card"><div class="row">
+    <button class="btn ${Sonido.metroOn ? "bad" : "primary"}" id="mBtn">${Sonido.metroOn ? "■ Parar" : "▶ Metrónomo"}</button>
+    <input type="range" id="mBpm" min="40" max="220" value="${db.ajustes.bpm}" class="grow" style="padding:0">
+    <b id="mVal" style="width:70px;text-align:right">${db.ajustes.bpm} bpm</b>
+  </div></div>
+
+  <h2>Tareas</h2>
+  <div class="card">
+    ${tareas.length ? tareas.map(t => `<div class="row" style="margin:4px 0"><input type="checkbox" data-tarea="${t.id}" style="width:auto">
+      <span class="grow">${esc(t.titulo)} ${t.area ? `<span class="chip">${area(t.area)?.nombre}</span>` : ""} ${t.vence ? `<span class="muted small">vence ${t.vence}</span>` : ""}
+      ${t.asignadaPor ? `<span class="chip">de tu profe</span>` : ""}</span></div>`).join("") : `<p class="muted small">Sin tareas pendientes. Sirven para objetivos de la semana (ej. "sacar el estribillo de X"). A futuro, acá van a aparecer las tareas que asigne un profesor.</p>`}
+    <div class="row" style="margin-top:8px"><input id="tNueva" class="grow" placeholder="Nueva tarea…" style="width:auto">
+      <select id="tArea" style="width:auto"><option value="">Área</option>${AREAS.map(a => `<option value="${a.id}">${a.nombre}</option>`).join("")}</select>
+      <input type="date" id="tVence" style="width:auto"><button class="btn" id="tAgregar">Agregar</button></div>
+  </div>
+
+  <div class="card"><div class="row"><span class="grow muted small">¿Practicaste fuera de la rutina?</span><button class="btn sm" id="hLibre">+ Registrar práctica libre</button></div></div>
+  `;
+
+  $("#hInst").onchange = e => { db.ajustes.instrumentoHoy = e.target.value; rehacerRutina(); };
+  $("#hMin").onchange = e => { db.ajustes.minutosRutina = +e.target.value; rehacerRutina(); };
+  if (b) {
+    $("#tPlay") && ($("#tPlay").onclick = iniciarTimer);
+    $("#tPausa") && ($("#tPausa").onclick = pausarTimer);
+    $("#tListo").onclick = () => completarBloque(false);
+    $("#tSaltar").onclick = () => completarBloque(true);
+    $("#tOido") && ($("#tOido").onclick = () => irA("oido"));
+    $("#tBoceto") && ($("#tBoceto").onclick = () => { editando = nuevoBoceto(); irA("bocetos"); });
+  } else {
+    document.querySelectorAll("[data-animo]").forEach(x => x.onclick = () => { sesionDeHoy().animo = +x.dataset.animo; guardar(); render(); });
+    $("#hGuardarNotas").onclick = () => { sesionDeHoy().notas = $("#hNotas").value; guardar(); toast("Guardado"); };
+  }
+  $("#mBtn").onclick = () => { Sonido.metroOn ? Sonido.metroStop() : Sonido.metroStart(db.ajustes.bpm); render(); };
+  $("#mBpm").oninput = e => { db.ajustes.bpm = +e.target.value; $("#mVal").textContent = `${e.target.value} bpm`; Sonido.metroBpm(+e.target.value); };
+  $("#mBpm").onchange = guardar;
+  document.querySelectorAll("[data-tarea]").forEach(c => c.onchange = () => { const t = db.tareas.find(t => t.id === c.dataset.tarea); t.estado = "hecha"; t.hecha = new Date().toISOString(); if (t.area) sumarPunto(t.area); guardar(); toast("Tarea hecha ✓"); render(); });
+  $("#tAgregar").onclick = () => {
+    const titulo = $("#tNueva").value.trim(); if (!titulo) return;
+    db.tareas.push({ id: uid(), asignadaA: db.usuarioActual, asignadaPor: null, titulo, area: $("#tArea").value || null, descripcion: "", vence: $("#tVence").value || null, estado: "pendiente", creada: new Date().toISOString() });
+    guardar(); render();
+  };
+  $("#hLibre").onclick = () => {
+    const m = +prompt("¿Cuántos minutos?", "20"); if (!m) return;
+    const a = prompt("¿Qué área? (tecnica, teoria, oido, armonia, composicion) — o dejalo vacío", "") || null;
+    const n = prompt("Nota corta (opcional)", "") || "";
+    db.sesiones.push({ id: uid(), usuarioId: db.usuarioActual, fecha: hoyISO(), minutos: m, bloques: a && area(a) ? [{ area: a, nivel: miProgreso()[a].nivel, titulo: "Práctica libre", minutos: m, completado: true }] : [], notas: n, animo: null, tipo: "libre" });
+    if (a && area(a)) sumarPunto(a);
+    guardar(); render();
+  };
+}
+function rehacerRutina() {
+  const r = db.rutinaHoy; const empezada = r && r.bloques.some(b => b.completado || b.restante !== null);
+  if (empezada && !confirm("Ya empezaste la rutina de hoy. ¿Rehacerla con el cambio? Lo practicado queda registrado.")) { render(); return; }
+  pausarTimer(); db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar(); render();
+}
+
+// ---------------- NIVELES ----------------
+function vistaNiveles(v) {
+  const p = miProgreso(); const min = nivelMinimo();
+  v.innerHTML = `
+  <h1>Niveles</h1>
+  <div class="notice">Las cinco áreas avanzan <b>juntas</b>: ninguna puede quedar más de un nivel por encima de la más baja. Así la técnica no se separa del oído, ni la teoría de lo que componés.</div>
+  <div class="card"><b>Nivel general: ${min} · ${NIVELES[min - 1].nombre}</b><div class="muted small">${NIVELES[min - 1].desc}</div></div>
+  <div class="levels">
+  ${AREAS.map(a => {
+    const pr = p[a.id]; const pl = PLAN[a.id][pr.nivel]; const s = puedeSubir(a.id);
+    const oi = a.id === "oido" ? precisionOido(pr.nivel) : null;
+    return `<div class="card block area-${a.id}">
+      <div class="row"><h3 class="grow">${a.emoji} ${a.nombre}</h3><span class="chip">Nivel ${pr.nivel} · ${NIVELES[pr.nivel - 1].nombre}</span></div>
+      <div class="lvl-steps">${NIVELES.map(n => `<b class="${n.n <= pr.nivel ? "on" : ""}"></b>`).join("")}</div>
+      <div class="small muted">Bloques en este nivel: ${Math.min(pr.puntos, PUNTOS_POR_NIVEL)}/${PUNTOS_POR_NIVEL}${oi ? ` · Precisión: ${oi.pct}% (${oi.n}/20)` : ""}</div>
+      <div class="bar" style="margin:6px 0 10px"><i style="width:${Math.min(100, 100 * pr.puntos / PUNTOS_POR_NIVEL)}%"></i></div>
+      <b class="small">Objetivos del nivel</b>
+      <ul class="tight small">${pl.objetivos.map(o => `<li>${esc(o)}</li>`).join("")}</ul>
+      <details><summary class="small muted">Ver ejercicios del nivel</summary>
+        <ul class="tight small">${pl.ej.map(e => `<li><b>${esc(e.t)}</b> <span class="chip">${e.inst}</span><br><span class="muted">${esc(e.d)}</span></li>`).join("")}</ul></details>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ${s.ok ? "primary" : ""}" data-subir="${a.id}" ${s.ok ? "" : "disabled"}>Subir de nivel</button>
+        ${pr.nivel > 1 ? `<button class="btn sm" data-bajar="${a.id}">Bajar uno</button>` : ""}
+        ${s.ok ? "" : `<span class="muted small grow">${s.motivo}</span>`}
+      </div></div>`;
+  }).join("")}
+  </div>`;
+  document.querySelectorAll("[data-subir]").forEach(b => b.onclick = () => {
+    const id = b.dataset.subir; const pr = p[id];
+    if (!confirm(`Antes de subir: ¿cumplís estos objetivos?\n\n• ${PLAN[id][pr.nivel].objetivos.join("\n• ")}`)) return;
+    pr.nivel++; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO() });
+    db.rutinaHoy = null; guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel} 🎉`); render();
+  });
+  document.querySelectorAll("[data-bajar]").forEach(b => b.onclick = () => {
+    const pr = p[b.dataset.bajar]; if (!confirm("¿Bajar un nivel en esta área? Está bien hacerlo si te quedó grande.")) return;
+    pr.nivel--; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO(), bajada: true }); db.rutinaHoy = null; guardar(); render();
+  });
+}
+
+// ---------------- OÍDO ----------------
+const O = { nivel: null, modo: "asc", pregunta: null, respondida: false, aciertos: 0, total: 0, tonica: 60 };
+function vistaOido(v) {
+  const nivelOido = miProgreso().oido.nivel;
+  if (!O.nivel || O.nivel > nivelOido) O.nivel = nivelOido;
+  const juego = PLAN.oido[O.nivel].juego; const pr = precisionOido(O.nivel);
+  v.innerHTML = `
+  <h1>Entrenamiento auditivo</h1>
+  <div class="card">
+    <div class="row"><label style="margin:0">Nivel</label>
+      <select id="oNivel" style="width:auto">${NIVELES.filter(n => n.n <= nivelOido).map(n => `<option value="${n.n}" ${n.n === O.nivel ? "selected" : ""}>${n.n} · ${tituloJuego(PLAN.oido[n.n].juego.tipo)}</option>`).join("")}</select>
+      ${juego.tipo === "intervalos" ? `<div class="seg">${[["asc","↑ Asc"],["desc","↓ Desc"],["arm","Juntas"]].map(([k, l]) => `<button data-modo="${k}" class="${O.modo === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
+    </div>
+    <div class="muted small" style="margin-top:8px" id="oStats">Sesión: ${O.aciertos}/${O.total} · Últimos 20 del nivel: ${pr.pct}% (${pr.n}) ${O.nivel === nivelOido ? "· meta para subir: 80%" : ""}</div>
+  </div>
+  <div class="card" style="text-align:center">
+    <h3>${tituloJuego(juego.tipo)}</h3>
+    <p class="muted small">${ayudaJuego(juego.tipo)}</p>
+    <div class="row" style="justify-content:center">
+      <button class="btn primary" id="oNueva">${O.pregunta ? "Siguiente" : "▶ Empezar"}</button>
+      <button class="btn" id="oRepetir" ${O.pregunta ? "" : "disabled"}>🔁 Repetir</button>
+      ${juego.tipo !== "progresiones" ? `<button class="btn" id="oRef" ${O.pregunta ? "" : "disabled"}>🎯 Tónica</button>` : ""}
+    </div>
+    <div class="opts" id="oOpts">${juego.set.map(k => `<button class="btn" data-r="${esc(k)}" ${O.pregunta ? "" : "disabled"}>${esc(etiqueta(juego.tipo, k))}</button>`).join("")}</div>
+    <p id="oFeedback" style="min-height:24px;margin-top:12px"></p>
+  </div>
+  <div class="card small muted">Consejo: antes de responder, cantá lo que escuchaste. Si fallás, tocá la opción correcta en tu instrumento.</div>`;
+
+  $("#oNivel").onchange = e => { O.nivel = +e.target.value; O.pregunta = null; render(); };
+  document.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => { O.modo = b.dataset.modo; O.pregunta = null; render(); });
+  $("#oNueva").onclick = () => { nuevaPregunta(juego); render(); reproducir(); };
+  $("#oRepetir").onclick = reproducir;
+  $("#oRef") && ($("#oRef").onclick = () => Sonido.tocar([O.pregunta.tonica], { dur: 1 }));
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => responder(b.dataset.r, b));
+}
+const tituloJuego = t => ({ intervalos: "Intervalos", acordes: "Calidad de acordes", escalas: "Escalas y modos", progresiones: "Progresiones" }[t]);
+const ayudaJuego = t => ({ intervalos: "Escuchá dos notas y decí qué intervalo es.", acordes: "Escuchá el acorde (arpegiado y después junto) y decí su calidad.", escalas: "Escuchá la escala completa y decí cuál es.", progresiones: "Escuchá 4 acordes en tonalidad mayor y elegí la progresión." }[t]);
+function etiqueta(tipo, k) {
+  if (tipo === "intervalos") return Sonido.NOMBRE_INTERVALO[k];
+  if (tipo === "acordes") return Sonido.NOMBRE_ACORDE[k] || k;
+  if (tipo === "escalas") return Sonido.NOMBRE_ESCALA[k] || k;
+  return k;
+}
+function nuevaPregunta(juego) {
+  const k = juego.set[Math.floor(Math.random() * juego.set.length)];
+  const tonica = 52 + Math.floor(Math.random() * 14); // Mi3 a Fa4
+  O.pregunta = { tipo: juego.tipo, k, tonica }; O.respondida = false;
+}
+function reproducir() {
+  const q = O.pregunta; if (!q) return;
+  if (q.tipo === "intervalos") {
+    const st = Sonido.INTERVALOS[q.k];
+    if (O.modo === "asc") Sonido.tocar([q.tonica, q.tonica + st], { arpegio: true, gap: 0.7, dur: 0.9 });
+    else if (O.modo === "desc") Sonido.tocar([q.tonica + st, q.tonica], { arpegio: true, gap: 0.7, dur: 0.9 });
+    else Sonido.tocar([q.tonica, q.tonica + st], { dur: 1.5 });
+  } else if (q.tipo === "acordes") {
+    const notas = Sonido.ACORDES[q.k].map(i => q.tonica + i);
+    const d = Sonido.tocar(notas, { arpegio: true, gap: 0.35, dur: 0.6 });
+    Sonido.tocar(notas, { dur: 1.6, offset: d });
+  } else if (q.tipo === "escalas") {
+    Sonido.tocar(Sonido.ESCALAS[q.k].map(i => q.tonica + i), { arpegio: true, gap: 0.32, dur: 0.4 });
+  } else {
+    const raiz = q.tonica % 12;
+    const lista = q.k.split("-").map(g => { const [st, tipo] = Sonido.GRADOS[g]; return { pc: (raiz + st) % 12, tipo, bajoPc: null }; });
+    Sonido.tocarProgresion(lista, 90, 3);
+  }
+}
+function responder(r, boton) {
+  const q = O.pregunta; if (!q || O.respondida) return;
+  O.respondida = true; const ok = r === q.k;
+  O.total++; if (ok) O.aciertos++;
+  db.intentosOido.push({ usuarioId: db.usuarioActual, fecha: hoyISO(), tipo: q.tipo, nivel: O.nivel, correcta: ok, k: q.k });
+  if (db.intentosOido.length > 3000) db.intentosOido = db.intentosOido.slice(-2000);
+  guardar();
+  boton.classList.add(ok ? "right" : "wrong");
+  if (!ok) document.querySelector(`[data-r="${CSS.escape(q.k)}"]`)?.classList.add("right");
+  const ref = q.tipo === "intervalos" && REF_INTERVALOS[q.k] ? ` · Referencia: <i>${esc(REF_INTERVALOS[q.k])}</i>` : "";
+  const pr = precisionOido(O.nivel); $("#oStats").textContent = `Sesión: ${O.aciertos}/${O.total} · Últimos 20 del nivel: ${pr.pct}% (${pr.n})`;
+  $("#oFeedback").innerHTML = (ok ? "✅ ¡Bien!" : `❌ Era <b>${esc(etiqueta(q.tipo, q.k))}</b>`) + ref;
+}
+
+// ---------------- BOCETOS ----------------
+let editando = null;
+function nuevoBoceto() {
+  const b = { id: uid(), usuarioId: db.usuarioActual, titulo: "", tonalidad: "C", tempo: 90, compas: "4/4", acordes: "", notas: "", estado: "idea", creado: new Date().toISOString(), editado: new Date().toISOString() };
+  db.bocetos.unshift(b); guardar(); return b.id;
+}
+const ESTADOS = { idea: "💡 Idea", desarrollo: "🛠️ En desarrollo", terminado: "✅ Terminado" };
+function vistaBocetos(v) {
+  if (editando) return vistaEditor(v);
+  const mis = db.bocetos.filter(b => b.usuarioId === db.usuarioActual);
+  v.innerHTML = `
+  <div class="row"><h1 class="grow">Bocetos</h1><button class="btn primary" id="bNuevo">+ Nuevo</button></div>
+  <p class="muted small">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p>
+  ${mis.length ? mis.map(b => `<div class="card" data-abrir="${b.id}" style="cursor:pointer">
+    <div class="row"><b class="grow">${esc(b.titulo || "Sin título")}</b><span class="chip">${ESTADOS[b.estado]}</span></div>
+    <div class="muted small">${esc(b.tonalidad)} · ${b.tempo} bpm · ${esc(b.compas)} · editado ${b.editado.slice(0, 10)}</div>
+    ${b.acordes ? `<div class="chordline small" style="margin-top:6px">${esc(b.acordes.split("\n")[0].slice(0, 80))}</div>` : ""}
+  </div>`).join("") : `<div class="card muted">Todavía no hay bocetos. Tocá "+ Nuevo" para guardar tu primera idea.</div>`}`;
+  $("#bNuevo").onclick = () => { editando = nuevoBoceto(); render(); };
+  document.querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => { editando = c.dataset.abrir; render(); });
+}
+function vistaEditor(v) {
+  const b = db.bocetos.find(x => x.id === editando); if (!b) { editando = null; return render(); }
+  v.innerHTML = `
+  <div class="row"><button class="btn sm" id="eVolver">← Bocetos</button><span class="grow"></span><button class="btn sm bad" id="eBorrar">Borrar</button></div>
+  <div class="card">
+    <label>Título</label><input id="eTitulo" value="${esc(b.titulo)}" placeholder="Ej: balada en La menor">
+    <div class="row">
+      <div class="grow"><label>Tonalidad</label><input id="eTon" value="${esc(b.tonalidad)}"></div>
+      <div class="grow"><label>Tempo</label><input id="eTempo" type="number" min="30" max="260" value="${b.tempo}"></div>
+      <div class="grow"><label>Compás</label><input id="eCompas" value="${esc(b.compas)}"></div>
+      <div class="grow"><label>Estado</label><select id="eEstado">${Object.entries(ESTADOS).map(([k, l]) => `<option value="${k}" ${k === b.estado ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    </div>
+    <label>Progresión (un acorde por compás, separados por espacio o |. Ej: Am F C G · Dm7 G7 Cmaj7 · Lam Fa Do Sol)</label>
+    <textarea id="eAcordes" class="chordline" placeholder="Am | F | C | G">${esc(b.acordes)}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" id="ePlay">▶ Escuchar progresión</button>
+      <select id="ePulsos" style="width:auto"><option value="4">1 acorde = 4 pulsos</option><option value="2">2 pulsos</option><option value="3">3 pulsos</option></select>
+      <span id="eErr" class="small" style="color:var(--bad)"></span>
+    </div>
+    <label>Notas, letra, melodía, ideas de arreglo</label>
+    <textarea id="eNotas" style="min-height:160px" placeholder="Melodía: E-G-A... / Letra / Qué quiero que transmita / Próximo paso">${esc(b.notas)}</textarea>
+    <div class="muted small" style="margin-top:6px">Se guarda solo mientras escribís.</div>
+  </div>
+  <div class="card small"><b>Análisis rápido</b><div id="eAnalisis" class="muted" style="margin-top:4px"></div></div>`;
+
+  const save = () => {
+    Object.assign(b, { titulo: $("#eTitulo").value, tonalidad: $("#eTon").value, tempo: +$("#eTempo").value || 90, compas: $("#eCompas").value, estado: $("#eEstado").value, acordes: $("#eAcordes").value, notas: $("#eNotas").value, editado: new Date().toISOString() });
+    guardar(); analizar(b);
+  };
+  ["#eTitulo", "#eTon", "#eTempo", "#eCompas", "#eAcordes", "#eNotas"].forEach(s => $(s).oninput = save);
+  $("#eEstado").onchange = save;
+  $("#eVolver").onclick = () => { editando = null; render(); };
+  $("#eBorrar").onclick = () => { if (confirm("¿Borrar este boceto?")) { db.bocetos = db.bocetos.filter(x => x.id !== b.id); editando = null; guardar(); render(); } };
+  $("#ePlay").onclick = () => {
+    const { acordes, malos } = leerProgresion(b.acordes);
+    $("#eErr").textContent = malos.length ? `No entendí: ${malos.join(", ")}` : "";
+    if (acordes.length) Sonido.tocarProgresion(acordes, b.tempo, +$("#ePulsos").value);
+  };
+  analizar(b);
+}
+function leerProgresion(txt) {
+  const tokens = txt.split(/[\s|,]+/).filter(Boolean);
+  const acordes = [], malos = [];
+  tokens.forEach(t => { const a = Sonido.parseAcorde(t); a ? acordes.push(a) : malos.push(t); });
+  return { acordes, malos };
+}
+// Analiza grados respecto de la tonalidad indicada (sólo mayor/menor simple)
+function analizar(b) {
+  const el = $("#eAnalisis"); if (!el) return;
+  const ton = Sonido.parseAcorde(b.tonalidad || "C");
+  const { acordes } = leerProgresion(b.acordes);
+  if (!ton || !acordes.length) { el.textContent = "Escribí una tonalidad (ej. C o Am) y una progresión para ver los grados."; return; }
+  const menor = ton.tipo === "m" || ton.tipo === "m7";
+  const romanos = ["I","bII","II","bIII","III","IV","#IV","V","bVI","VI","bVII","VII"];
+  const calidad = t => /^(dim|dim7|m7b5)$/.test(t) ? "dim" : t === "aum" ? "aum" : /^m(?!aj)/.test(t) ? "m" : "M";
+  // Calidad diatónica por semitono desde la tónica (en menor se acepta V mayor y vii° de la armónica)
+  const diatonico = menor ? { 0: ["m"], 2: ["dim"], 3: ["M"], 5: ["m"], 7: ["m", "M"], 8: ["M"], 10: ["M"], 11: ["dim"] }
+                          : { 0: ["M"], 2: ["m"], 4: ["m"], 5: ["M"], 7: ["M"], 9: ["m"], 11: ["dim"] };
+  const dominanteOk = menor ? [7, 10] : [7];
+  const res = acordes.map(a => {
+    const st = (a.pc - ton.pc + 12) % 12; const q = calidad(a.tipo);
+    let r = romanos[st]; if (q === "m" || q === "dim") r = r.toLowerCase();
+    if (a.tipo === "m7b5") r += "ø"; else if (q === "dim") r += "°"; else if (q === "aum") r += "+";
+    const suf = { "7": "7", "maj7": "maj7", "m7": "7", "9": "9", "13": "13", "dim7": "7", "6": "6", "m6": "6", "maj9": "maj9", "m9": "9", "m11": "11", "7b9": "7b9", "7#9": "7#9", "7sus4": "7sus4", "sus4": "sus4", "sus2": "sus2", "add9": "add9", "mMaj7": "maj7" }[a.tipo] || "";
+    const esDom = /^(7|9|13|7b9|7#9|7sus4)$/.test(a.tipo);
+    const fuera = !(diatonico[st] || []).includes(q) || (esDom && !dominanteOk.includes(st));
+    return `${r}${suf}${fuera ? "*" : ""}`;
+  });
+  el.innerHTML = `En <b>${esc(b.tonalidad)}</b> ${menor ? "menor" : "mayor"}: <span class="chordline">${res.join(" – ")}</span>${res.some(x => x.endsWith("*")) ? "<br>* fuera de la escala: préstamo modal, dominante secundario o modulación. ¡Buscá cuál es!" : ""}`;
+}
+
+// ---------------- REGISTRO ----------------
+function vistaRegistro(v) {
+  const ses = misSesiones().slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const total = ses.reduce((s, x) => s + x.minutos, 0);
+  const porArea = Object.fromEntries(AREAS.map(a => [a.id, 0]));
+  ses.forEach(s => s.bloques.forEach(b => porArea[b.area] = (porArea[b.area] || 0) + b.minutos));
+  const maxArea = Math.max(1, ...Object.values(porArea));
+  const mpd = minutosPorDia();
+  // Calendario de 12 semanas que termina hoy
+  const dias = []; const d = new Date(); d.setDate(d.getDate() - 83 - ((d.getDay() + 6) % 7 === 6 ? 0 : 0));
+  for (let i = 0; i < 84; i++) { const k = hoyISO(d); const m = mpd[k] || 0; dias.push(`<i title="${k}: ${m} min" class="${m >= 40 ? "l3" : m >= MINIMO_RACHA ? "l2" : m > 0 ? "l1" : ""}"></i>`); d.setDate(d.getDate() + 1); }
+  v.innerHTML = `
+  <h1>Registro</h1>
+  <div class="stats">
+    <div class="stat"><b>${racha()}</b><span class="small muted">días de racha</span></div>
+    <div class="stat"><b>${mejorRacha()}</b><span class="small muted">mejor racha</span></div>
+    <div class="stat"><b>${Math.round(total / 6) / 10}</b><span class="small muted">horas totales</span></div>
+  </div>
+  <h2>Últimas 12 semanas</h2>
+  <div class="card"><div class="cal">${dias.join("")}</div><div class="muted small" style="margin-top:6px">Verde fuerte: 40+ min · Verde: ${MINIMO_RACHA}+ min (cuenta para la racha)</div></div>
+  <h2>Minutos por área</h2>
+  <div class="card">${AREAS.map(a => `<div class="area-${a.id}" style="margin:6px 0"><div class="row small"><span class="grow"><span class="dot"></span>${a.nombre}</span><span>${porArea[a.id]} min</span></div>
+    <div class="bar"><i style="width:${100 * porArea[a.id] / maxArea}%"></i></div></div>`).join("")}
+    <div class="muted small" style="margin-top:6px">Si un área queda muy atrás, es la que está frenando tu nivel general.</div></div>
+  <h2>Sesiones</h2>
+  ${ses.length ? ses.slice(0, 40).map(s => `<div class="card" style="padding:10px 14px"><div class="row"><b class="grow">${s.fecha}</b>${s.animo !== null ? ["😣","😐","🙂","😄"][s.animo] : ""}<span class="chip">${s.tipo}</span><span>${s.minutos} min</span></div>
+    ${s.bloques.length ? `<div class="small muted">${s.bloques.map(b => `${area(b.area)?.nombre}: ${esc(b.titulo)}${b.completado ? "" : " (parcial)"}`).join(" · ")}</div>` : ""}
+    ${s.notas ? `<div class="small" style="margin-top:4px">📝 ${esc(s.notas)}</div>` : ""}</div>`).join("") : `<div class="card muted">Todavía no hay sesiones. Arrancá hoy con la rutina.</div>`}
+  <h2>Tus datos</h2>
+  <div class="card"><p class="small muted">Todo se guarda en este dispositivo (no se sube a ningún lado). Para pasar tu progreso del celu a la compu, exportá y después importá el archivo.</p>
+    <div class="row"><button class="btn" id="rExport">⬇ Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">⬆ Importar<input type="file" id="rImport" accept="application/json" hidden></label>
+    <span class="grow"></span><button class="btn sm bad" id="rReset">Empezar de cero</button></div></div>`;
+  $("#rExport").onclick = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `estudio-musical-${hoyISO()}.json`; a.click();
+  };
+  $("#rImport").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!d.schema) throw 0; if (!confirm("Esto reemplaza los datos de este dispositivo por los del archivo. ¿Seguir?")) return; db = d; guardar(); toast("Datos importados"); render(); }
+    catch { alert("Ese archivo no parece una copia de esta app."); }
+  };
+  $("#rReset").onclick = () => { if (confirm("¿Borrar todo y empezar de cero? Exportá una copia antes si querés guardarla.")) { db = dbVacia(); guardar(); render(); } };
+}
+
+// ---------------- Arranque ----------------
+pintarRacha(); render();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

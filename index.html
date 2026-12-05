@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2433">
+<title>Estudio Musical</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">🎼 Estudio Musical</div>
+  <div class="streak" id="streakBadge" title="Racha de días practicando">🔥 0</div>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="hoy" class="active"><span>📅</span>Hoy</button>
+  <button data-tab="niveles"><span>📈</span>Niveles</button>
+  <button data-tab="oido"><span>👂</span>Oído</button>
+  <button data-tab="bocetos"><span>✍️</span>Bocetos</button>
+  <button data-tab="registro"><span>📓</span>Registro</button>
+</nav>
+
+<script src="content.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
