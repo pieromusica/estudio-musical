@@ -23,6 +23,8 @@ const ICONOS = {
   basura: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   pasoAtras: '<path d="m19 20-10-8 10-8z"/><path d="M5 19V5"/>',
   partituras: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="10" cy="17" r="2"/><path d="M12 17v-6l3 1.5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  expandir: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   logo: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
 };
 function ic(nombre, t = 18) {

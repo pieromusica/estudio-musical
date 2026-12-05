@@ -10,7 +10,14 @@ const P = {
   tocando: false, pos: 0, vel: 1, t0: 0, p0: 0, sig: 0, int: null, raf: null,
   escuchar: "ambas", vista: "piano", panel: "partitura", loop: null, anchor: 3, ultimoSonando: "",
 };
-const LAT = ["Do", "Do♯", "Re", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"];
+// Ortografía según la tonalidad: sostenidos en tonalidades con sostenidos (y Do), bemoles en las de bemoles
+const LAT_S = ["Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
+const LAT_B = ["Do", "Re♭", "Re", "Mi♭", "Mi", "Fa", "Sol♭", "Sol", "La♭", "La", "Si♭", "Si"];
+const EN_S = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const EN_B = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const conSostenidos = () => { const t = P.pieza?.tonalidad; if (!t) return true; const mayor = t.menor ? (t.pc + 3) % 12 : t.pc; return [0, 7, 2, 9, 4, 11, 6].includes(mayor); };
+const LAT = new Proxy([], { get: (_, k) => (conSostenidos() ? LAT_S : LAT_B)[k] });
+const EN = new Proxy([], { get: (_, k) => (conSostenidos() ? EN_S : EN_B)[k] });
 const nombreNota = m => `${LAT[m % 12]}${Math.floor(m / 12) - 1}`;
 const COLOR = { R: "#2b6fe8", L: "#e08a2e" };
 
@@ -79,7 +86,13 @@ function leerMIDI(buf, titulo) {
 function armarPieza(x) {
   x.duracion = Math.max(...x.notas.map(n => n.t + n.d));
   if (!x.pasos) { const ts = [...new Set(x.notas.map(n => Math.round(n.t * 100) / 100))]; x.pasos = ts.map(t => ({ t })); }
+  // Anacrusa: si el primer compás es claramente más corto, la numeración empieza después
+  const c = x.compases; x.off = c.length > 2 && (c[1] - c[0]) < (c[2] - c[1]) * 0.9 ? 1 : 0;
   x.lo = Math.min(...x.notas.map(n => n.midi)); x.hi = Math.max(...x.notas.map(n => n.midi));
+  if (x.tonalidad && x.tonalidad.menor === null) {
+    const e = estimarTonalidad(x.notas), rel = (x.tonalidad.pc + 9) % 12;
+    x.tonalidad = e.pc === rel ? { pc: rel, menor: true } : { pc: x.tonalidad.pc, menor: false };
+  }
   x.tonalidadLeida = !!x.tonalidad;
   x.tonalidad ||= estimarTonalidad(x.notas);
   x.manos = new Set(x.notas.map(n => n.mano)).size;
@@ -134,7 +147,7 @@ function tonalidadXML(sheet) {
   let fifths = null, menor = false;
   if (typeof P.fuente === "string" && !P.fuente.startsWith("PK")) {
     const f = P.fuente.match(/<fifths>\s*(-?\d+)\s*<\/fifths>/); const m = P.fuente.match(/<mode>\s*(\w+)\s*<\/mode>/);
-    if (f) { fifths = +f[1]; menor = m ? m[1] === "minor" : false; }
+    if (f) { fifths = +f[1]; menor = m ? m[1] === "minor" : null; }
   }
   if (fifths === null) {
     try { const ins = sheet.SourceMeasures[0].FirstInstructionsStaffEntries[0].Instructions.find(i => i.Key !== undefined || i.keyType !== undefined);
@@ -143,7 +156,7 @@ function tonalidadXML(sheet) {
   if (fifths === null) return null;
   const pcMayor = ((fifths * 7) % 12 + 12) % 12;
   return { pc: menor ? (pcMayor + 9) % 12 : pcMayor, menor };
-}
+} // menor === null: la armadura no dice el modo, se decide con las notas
 
 // .mxl es un zip: OSMD lo abre si le pasamos el contenido como texto binario
 function bufferABinario(buf) {
@@ -161,10 +174,14 @@ async function abrirArchivo(file) {
       P.fuente = bufferABinario(await file.arrayBuffer()); P.pieza = null; P.panel = "partitura";
     } else if (ext === "musicxml" || ext === "xml") {
       P.fuente = await file.text(); P.pieza = null; P.panel = "partitura";
-    } else if (ext === "pdf" || ["png", "jpg", "jpeg", "heic", "webp"].includes(ext)) {
-      throw new Error("Todavía no puedo leer partituras en PDF o foto. Abrila en MuseScore (o escaneala con su función de importar PDF) y exportala como MusicXML.");
+    } else if (ext === "pdf") {
+      P.pdf = { buf: await file.arrayBuffer(), nombre: titulo, pag: 1, zoom: 1, doc: null }; P.panel = "pdf";
+      tab = "partituras"; render(); return;
+    } else if (["png", "jpg", "jpeg", "heic", "webp"].includes(ext)) {
+      throw new Error("Las fotos de partituras todavía no se leen. Pasala a PDF o, mejor, a MusicXML con MuseScore (Archivo → Importar PDF).");
     } else throw new Error("Formato no reconocido. Usá .mid, .musicxml, .xml o .mxl.");
     P.tituloArchivo = titulo; P.pos = 0; P.loop = null; P.pasoIdx = 0;
+    if (P.pdf && P.panel !== "roll") P.panel = "partitura";
     render();
   } catch (e) { alert(e.message || e); }
 }
@@ -182,6 +199,38 @@ function piezaDesdeProgresion(titulo, acordes, bpm, pulsos, tonalidad) {
   const tA = tonalidad && Sonido.parseAcorde(tonalidad);
   P.pieza = armarPieza({ titulo: titulo || "Boceto", tipo: "boceto", bpm, tonalidad: tA ? { pc: tA.pc, menor: /^m(?!aj)/.test(tA.tipo) } : null, notas, compases: acordes.map((_, i) => i * dur), nota: "Bajo = mano izquierda, acorde = mano derecha." });
 }
+
+// ---------------- Visor de PDF (pdf.js, licencia Apache 2.0) ----------------
+let pdfjsLib = null;
+async function cargarPDFJS() {
+  if (pdfjsLib) return pdfjsLib;
+  pdfjsLib = await import(new URL("lib/pdf.min.mjs", location.href).href);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("lib/pdf.worker.min.mjs", location.href).href;
+  return pdfjsLib;
+}
+let pdfTarea = null;
+async function dibujarPDF() {
+  const cont = document.getElementById("pdfPag"); if (!cont || !P.pdf) return;
+  try {
+    if (!P.pdf.doc) { const lib = await cargarPDFJS(); P.pdf.doc = await lib.getDocument({ data: P.pdf.buf.slice(0) }).promise; }
+    const total = P.pdf.doc.numPages; P.pdf.pag = Math.max(1, Math.min(total, P.pdf.pag));
+    const page = await P.pdf.doc.getPage(P.pdf.pag);
+    const dpr = window.devicePixelRatio || 1; const base = page.getViewport({ scale: 1 });
+    const ancho = Math.min(cont.clientWidth, 1100) * P.pdf.zoom; const vp = page.getViewport({ scale: ancho / base.width * dpr });
+    let cv = cont.querySelector("canvas"); if (!cv) { cont.innerHTML = ""; cv = document.createElement("canvas"); cont.appendChild(cv); }
+    cv.width = vp.width; cv.height = vp.height; cv.style.width = `${vp.width / dpr}px`;
+    pdfTarea?.cancel?.(); pdfTarea = page.render({ canvas: cv, viewport: vp });
+    await pdfTarea.promise.catch(() => {});
+    const lbl = document.getElementById("pdfNum"); if (lbl) lbl.textContent = `Página ${P.pdf.pag} de ${total}`;
+  } catch (e) { cont.innerHTML = `<div class="notice">No pude abrir el PDF: ${esc(e.message || e)}</div>`; }
+}
+function pdfPagina(d) { if (!P.pdf?.doc) return; const n = P.pdf.pag + d; if (n < 1 || n > P.pdf.doc.numPages) return; P.pdf.pag = n; dibujarPDF(); }
+// Pedales de pasar página (Bluetooth) mandan flechas, Re Pág / Av Pág o espacio
+document.addEventListener("keydown", e => {
+  if (tab !== "partituras" || !P.pdf || P.panel !== "pdf" || /input|textarea|select/i.test(document.activeElement?.tagName)) return;
+  if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key)) { e.preventDefault(); pdfPagina(1); }
+  if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); pdfPagina(-1); }
+});
 
 // ---------------- Armonía: tonalidad y acordes ----------------
 const MAYOR = [0, 2, 4, 5, 7, 9, 11];
@@ -205,7 +254,7 @@ const EXPLICA = {
   sus2: "Suspendido 2: la 2ª reemplaza a la 3ª.", "6": "Mayor con 6ª agregada.", m6: "Menor con 6ª mayor, sonido dórico.", "7sus4": "Dominante suspendido: 7ª menor con 4ª en lugar de 3ª.",
   mMaj7: "Menor con 7ª mayor: sonido de suspenso.", add9: "Mayor con 9ª agregada, sin 7ª.", "9": "Dominante con 9ª.", maj9: "Maj7 con 9ª.", m9: "m7 con 9ª.",
 };
-function nombrarAcorde(midis) {
+function nombrarAcorde(midis, ton) {
   if (midis.length < 2) return null;
   const pcs = [...new Set(midis.map(m => m % 12))]; const bajo = Math.min(...midis) % 12;
   if (pcs.length < 3) {
@@ -239,7 +288,13 @@ function nombrarAcorde(midis) {
     }
   }
   if (!mejor) return null;
-  const nombre = Sonido.NOMBRES[mejor.raiz] + SUFIJO[mejor.tipo] + (bajo !== mejor.raiz ? "/" + Sonido.NOMBRES[bajo] : "");
+  // El disminuido 7 es simétrico: elegimos como raíz la sensible de la tónica o de la dominante
+  if (mejor.tipo === "dim7" && ton) {
+    const cands = [0, 3, 6, 9].map(i => (mejor.raiz + i) % 12);
+    const r = cands.find(c => (c + 1) % 12 === ton.pc) ?? cands.find(c => (c + 1) % 12 === (ton.pc + 7) % 12);
+    if (r !== undefined) mejor.raiz = r;
+  }
+  const nombre = EN[mejor.raiz] + SUFIJO[mejor.tipo] + (bajo !== mejor.raiz ? "/" + EN[bajo] : "");
   return { ...mejor, nombre, bajo };
 }
 function gradoEn(ac, ton) {
@@ -254,6 +309,7 @@ function gradoEn(ac, ton) {
     : { 0: "tónica", 2: "subdominante (ii)", 4: "tónica (iii)", 5: "subdominante", 7: "dominante", 9: "tónica relativa (vi)", 11: "dominante (vii)" };
   let f = funciones[st] || "fuera de la tonalidad";
   if (/^(7|9|7sus4)$/.test(ac.tipo) && st !== 7) f = `dominante secundario: resuelve en ${LAT[(ac.raiz + 5) % 12]}`;
+  if (ac.tipo === "dim7") f = st === 11 ? "dominante (sensible de la tónica)" : `disminuido de paso: tiende a ${LAT[(ac.raiz + 1) % 12]}`;
   return `${g} · ${f}`;
 }
 
@@ -321,14 +377,14 @@ function dibujarTodo() {
   const s = sonandoEn(P.pos);
   const firma = s.map(n => n.midi + n.mano).join(",");
   if (firma !== P.ultimoSonando || !P.tocando) { P.ultimoSonando = firma; dibujarInstrumento(s); dibujarInfo(s); }
-  const cEl = document.getElementById("pCompas"); if (cEl) cEl.textContent = `Compás ${compasEn(P.pos)} de ${P.pieza.compases.length}`;
+  const cEl = document.getElementById("pCompas"); if (cEl) { const n = compasEn(P.pos) - P.pieza.off; cEl.textContent = n < 1 ? "Anacrusa" : `Compás ${n} de ${P.pieza.compases.length - P.pieza.off}`; }
   const bar = document.getElementById("pProg"); if (bar) bar.style.width = `${100 * P.pos / P.pieza.duracion}%`;
   if (P.panel === "roll") dibujarRoll();
 }
 function dibujarInfo(s) {
   const el = document.getElementById("pInfo"); if (!el) return;
   const der = s.filter(n => n.mano === "R").map(n => nombreNota(n.midi)), izq = s.filter(n => n.mano === "L").map(n => nombreNota(n.midi));
-  const ac = nombrarAcorde(s.map(n => n.midi)); const ton = P.pieza.tonalidad;
+  const ton = P.pieza.tonalidad; const ac = nombrarAcorde(s.map(n => n.midi), ton);
   el.innerHTML = s.length ? `
     <div class="pi-ac">${ac && !ac.intervalo ? `<b>${esc(ac.nombre)}</b><span class="muted"> · ${gradoEn(ac, ton)}</span>` : ac ? `<b>${ac.texto}</b>` : `<b>${s.map(n => nombreNota(n.midi)).join(" ")}</b>`}</div>
     ${ac && !ac.intervalo ? `<div class="small muted">${EXPLICA[ac.tipo] || ""}${ac.falta ? ` Acá falta la ${ac.falta}.` : ""}</div>` : ""}
@@ -423,7 +479,8 @@ async function vistaPartituras(v) {
     <button class="btn" id="pEj">${ic("bocetos")}Probar con un ejemplo</button>
     <span class="muted small grow">.mid · .musicxml · .mxl (MuseScore, Sibelius, Finale, Dorico, Guitar Pro, tu DAW)</span>
   </div>
-  ${P.fuente || pz ? `
+  ${P.pdf ? vistaPDF() : ""}
+  ${(P.fuente || pz) && !(P.pdf && P.panel === "pdf") ? `
   <div class="row" style="margin-top:24px">
     <div class="grow"><h2 style="margin:0" id="pTitulo">${esc(pz?.titulo || P.tituloArchivo || "")}</h2>
       <div class="small muted" id="pMeta">${pz ? metaPieza(pz) : "Leyendo partitura…"}</div></div>
@@ -449,11 +506,11 @@ async function vistaPartituras(v) {
     <div class="p-info" id="pInfo"></div>
     <div class="p-inst" id="pInst"></div>
   </div>
-  ${P.fuente ? `<div class="seg" style="margin-top:20px">${[["partitura", "Partitura"], ["roll", "Piano roll"]].map(([k, l]) => `<button data-panel="${k}" class="${P.panel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : `<h2>Piano roll</h2>`}
+  ${P.fuente ? `<div class="seg" style="margin-top:20px">${[["partitura", "Partitura"], ["roll", "Piano roll"], ...(P.pdf ? [["pdf", "PDF original"]] : [])].map(([k, l]) => `<button data-panel="${k}" class="${P.panel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : `<h2>Piano roll</h2>`}
   <div id="pScore" class="p-score" style="${P.panel === "partitura" && P.fuente ? "" : "display:none"}"><div class="muted small" style="padding:20px">Cargando partitura…</div></div>
   <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" || !P.fuente ? "" : "display:none"}"></canvas>
   ${pz?.nota ? `<p class="small muted">${esc(pz.nota)}</p>` : ""}
-  ` : `
+  ` : P.pdf ? "" : `
   <div class="card soft" style="margin-top:20px">
     <h3>¿De dónde saco partituras?</h3>
     <ul class="tight small">
@@ -461,12 +518,13 @@ async function vistaPartituras(v) {
       <li><b>MIDI</b>: lo exporta cualquier DAW (Ableton, FL, Reaper, Logic) o lo encontrás en sitios de MIDI.</li>
       <li><b>Bocetos</b>: desde un boceto con progresión, tocá "Ver en el reproductor".</li>
     </ul>
-    <p class="small muted">Las partituras en PDF o foto todavía no se leen directo: primero hay que pasarlas a MusicXML.</p>
+    <p class="small muted">Los PDF se abren para leer y practicar (con pedal o flechas para pasar página). Para que la app los toque y explique, pasalos a MusicXML: la app te guía.</p>
   </div>`}`;
 
   $("#pFile").onchange = e => e.target.files[0] && abrirArchivo(e.target.files[0]);
   $("#pEj").onclick = cargarEjemplo;
-  if (!P.fuente && !pz) return;
+  if (P.pdf) enlazarPDF();
+  if ((!P.fuente && !pz) || (P.pdf && P.panel === "pdf")) return;
 
   if (P.fuente) {
     try {
@@ -482,9 +540,50 @@ async function vistaPartituras(v) {
   enlazarReproductor();
   dibujarTodo();
 }
+function vistaPDF() {
+  const visible = P.panel === "pdf" || (!P.fuente && !P.pieza);
+  return `
+  <div id="pdfBox" style="${visible ? "" : "display:none"}">
+    <div class="row" style="margin-top:24px">
+      <div class="grow"><h2 style="margin:0">${esc(P.pdf.nombre)}</h2><div class="small muted">PDF · para leer y practicar</div></div>
+      ${P.fuente || P.pieza ? `<button class="btn sm" data-panel-go="partitura">${ic("play", 16)}Ir al reproductor</button>` : ""}
+      <button class="btn sm ghost" id="pdfCerrar">${ic("x", 16)}Cerrar PDF</button>
+    </div>
+    ${P.fuente || P.pieza ? "" : `
+    <div class="notice" style="margin-top:14px">
+      <b>Para que la app la toque y te la explique</b>, la partitura tiene que estar en MusicXML. Un PDF es una imagen de las notas: la app todavía no las reconoce sola.
+      <ol class="tight" style="margin:8px 0 0">
+        <li>Abrí <b>MuseScore 4</b> (gratis) → <i>Archivo → Importar PDF</i>. Lo reconoce automáticamente (necesitás cuenta gratis de musescore.com).</li>
+        <li>Revisá rápido que no haya errores y hacé <i>Archivo → Exportar → MusicXML</i>.</li>
+        <li>Volvé acá y tocá <b>Abrir archivo</b> con ese MusicXML. El PDF queda abierto al lado para comparar.</li>
+      </ol>
+      <div class="small" style="margin-top:6px">Alternativa sin cuenta: <b>Audiveris</b> (gratis, se instala en la compu) hace lo mismo.</div>
+    </div>`}
+    <div class="pdf-bar">
+      <button class="btn sm" id="pdfAnt">${ic("pasoAtras", 16)}</button>
+      <span class="small" id="pdfNum">Cargando…</span>
+      <button class="btn sm" id="pdfSig">${ic("saltar", 16)}</button>
+      <span class="grow"></span>
+      <button class="btn sm" id="pdfMenos">−</button><button class="btn sm" id="pdfMas">+</button>
+      <button class="btn sm" id="pdfFull">${ic("expandir", 16)}Modo atril</button>
+    </div>
+    <div class="pdf-pag" id="pdfPag"><div class="muted small" style="padding:20px">Abriendo PDF…</div></div>
+    <p class="small muted">Pasá página con las flechas, la barra espaciadora o un pedal Bluetooth. Tocá la mitad izquierda o derecha de la página para ir atrás o adelante.</p>
+  </div>`;
+}
+function enlazarPDF() {
+  $("#pdfAnt").onclick = () => pdfPagina(-1); $("#pdfSig").onclick = () => pdfPagina(1);
+  $("#pdfMas").onclick = () => { P.pdf.zoom = Math.min(2.5, P.pdf.zoom + 0.15); dibujarPDF(); };
+  $("#pdfMenos").onclick = () => { P.pdf.zoom = Math.max(0.5, P.pdf.zoom - 0.15); dibujarPDF(); };
+  $("#pdfFull").onclick = () => { const el = $("#pdfBox"); document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.().then(() => setTimeout(dibujarPDF, 200)); };
+  $("#pdfCerrar").onclick = () => { P.pdf = null; if (P.panel === "pdf") P.panel = "partitura"; render(); };
+  $("#pdfPag").onclick = e => { const r = e.currentTarget.getBoundingClientRect(); pdfPagina(e.clientX - r.left < r.width / 2 ? -1 : 1); };
+  document.querySelectorAll("[data-panel-go]").forEach(b => b.onclick = () => { P.panel = b.dataset.panelGo; render(); });
+  dibujarPDF();
+}
 function metaPieza(p) {
   const t = p.tonalidad; const ton = `${LAT[t.pc]} ${t.menor ? "menor" : "mayor"}`;
-  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto" }[p.tipo]} · ${p.compases.length} compases · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
+  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto" }[p.tipo]} · ${p.compases.length - p.off} compases${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
 }
 function enlazarReproductor() {
   $("#pPlay").onclick = () => P.tocando ? pPausa() : pPlay();
@@ -494,9 +593,9 @@ function enlazarReproductor() {
   $("#pVel").oninput = e => { const was = P.tocando; if (was) pPausa(); P.vel = +e.target.value / 100; $("#pVelV").textContent = `${e.target.value}%`; if (was) pPlay(); };
   document.querySelectorAll("[data-esc]").forEach(b => b.onclick = () => { P.escuchar = b.dataset.esc; document.querySelectorAll("[data-esc]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
   document.querySelectorAll("[data-vista]").forEach(b => b.onclick = () => { P.vista = b.dataset.vista; document.querySelectorAll("[data-vista]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
-  document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => { P.panel = b.dataset.panel; document.querySelectorAll("[data-panel]").forEach(x => x.classList.toggle("on", x === b)); $("#pScore").style.display = P.panel === "partitura" ? "" : "none"; $("#pRoll").style.display = P.panel === "roll" ? "" : "none"; dibujarTodo(); });
+  document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => { if (b.dataset.panel === "pdf") { pPausa(); P.panel = "pdf"; render(); return; } P.panel = b.dataset.panel; document.querySelectorAll("[data-panel]").forEach(x => x.classList.toggle("on", x === b)); $("#pScore").style.display = P.panel === "partitura" ? "" : "none"; $("#pRoll").style.display = P.panel === "roll" ? "" : "none"; dibujarTodo(); });
   $("#pLoop").onclick = () => {
-    const n = P.pieza.compases.length; let a = Math.max(1, Math.min(n, +$("#pL1").value || 1)), b = Math.max(a, Math.min(n, +$("#pL2").value || a));
+    const off = P.pieza.off, n = P.pieza.compases.length; let a = Math.max(1, Math.min(n, (+$("#pL1").value || 1) + off)), b = Math.max(a, Math.min(n, (+$("#pL2").value || 1) + off));
     if (P.loop) { P.loop = null; } else { P.loop = [a, b]; irAPos(P.pieza.compases[a - 1]); }
     const btn = $("#pLoop"); btn.classList.toggle("primary", !!P.loop); btn.innerHTML = `${ic("repetir", 16)}${P.loop ? "Repitiendo" : "Repetir"}`;
   };
