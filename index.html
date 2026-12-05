@@ -3,29 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d2433">
+<meta name="theme-color" content="#ffffff">
 <title>Estudio Musical</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">🎼 Estudio Musical</div>
-  <div class="streak" id="streakBadge" title="Racha de días practicando">🔥 0</div>
-</header>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="logo" id="logo"></span>Estudio Musical</div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="hoy" class="active"><span data-ic="hoy"></span>Hoy</button>
+      <button data-tab="niveles"><span data-ic="niveles"></span>Niveles</button>
+      <button data-tab="oido"><span data-ic="oido"></span>Oído</button>
+      <button data-tab="bocetos"><span data-ic="bocetos"></span>Bocetos</button>
+      <button data-tab="registro"><span data-ic="registro"></span>Registro</button>
+    </nav>
+  </aside>
+  <div class="mainwrap">
+    <header class="top">
+      <div class="top-title" id="topTitle">Hoy</div>
+      <div class="streak" id="streakBadge" title="Racha de días practicando"></div>
+    </header>
+    <main id="view"></main>
+  </div>
+</div>
 
-<main id="view"></main>
-
-<nav class="tabs" id="tabs">
-  <button data-tab="hoy" class="active"><span>📅</span>Hoy</button>
-  <button data-tab="niveles"><span>📈</span>Niveles</button>
-  <button data-tab="oido"><span>👂</span>Oído</button>
-  <button data-tab="bocetos"><span>✍️</span>Bocetos</button>
-  <button data-tab="registro"><span>📓</span>Registro</button>
-</nav>
-
+<script src="icons.js"></script>
 <script src="content.js"></script>
 <script src="audio.js"></script>
 <script src="app.js"></script>

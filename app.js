@@ -64,7 +64,7 @@ function mejorRacha() {
   dias.forEach(d => { const t = new Date(d + "T12:00"); cur = prev && (t - prev) / 864e5 === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = t; });
   return best;
 }
-function pintarRacha() { $("#streakBadge").textContent = `🔥 ${racha()}`; }
+function pintarRacha() { const n = racha(); const el = $("#streakBadge"); el.innerHTML = `${ic("racha", 16)}${n} ${n === 1 ? "día" : "días"}`; el.classList.toggle("cero", n === 0); }
 
 // ---------------- Niveles ----------------
 function nivelMinimo() { return Math.min(...Object.values(miProgreso()).map(p => p.nivel)); }
@@ -145,7 +145,7 @@ function completarBloque(saltar = false) {
   r.idx++;
   T.corriendo = false; clearInterval(T.int);
   guardar();
-  if (r.idx >= r.bloques.length) toast("¡Rutina completa! 🎉");
+  if (r.idx >= r.bloques.length) toast("¡Rutina completa!");
   render();
 }
 
@@ -168,7 +168,7 @@ function render() {
 function vistaBienvenida() {
   const sugerido = { tecnica: 1, teoria: 2, oido: 2, armonia: 2, composicion: 1 };
   return `
-  <h1>Bienvenido 👋</h1>
+  <h1>Bienvenido</h1>
   <div class="card">
     <p>Esta app arma una rutina diaria con <b>técnica, teoría, oído, armonía y composición</b>, y te hace avanzar en las cinco <b>a la vez</b>, por escalones.</p>
     <p class="muted small">Como venís de un nivel intermedio alto pero sin practicar, te sugiero arrancar abajo en técnica y composición (para recuperar hábito y manos) y un escalón más arriba en el resto. Lo vas a subir rápido si ya lo sabés.</p>
@@ -178,7 +178,7 @@ function vistaBienvenida() {
     <label>Minutos por día</label>
     <select id="bMin">${[20,30,45,60].map(m => `<option ${m === 30 ? "selected" : ""}>${m}</option>`).join("")}</select>
     <h2>Nivel de partida por área</h2>
-    ${AREAS.map(a => `<div class="row area-${a.id}" style="margin:6px 0"><span class="grow"><span class="dot"></span>${a.emoji} ${a.nombre}</span>
+    ${AREAS.map(a => `<div class="row area-${a.id}" style="margin:6px 0"><span class="grow"><span class="dot"></span>${a.nombre}</span>
       <select id="bN-${a.id}" style="width:auto">${NIVELES.slice(0, 4).map(n => `<option value="${n.n}" ${n.n === sugerido[a.id] ? "selected" : ""}>${n.n} · ${n.nombre}</option>`).join("")}</select></div>`).join("")}
     <div style="margin-top:16px"><button class="btn primary" id="bOk">Empezar</button></div>
   </div>`;
@@ -191,7 +191,8 @@ function enlazarBienvenida() {
     db.ajustes.configurado = true; db.rutinaHoy = null; guardar(); render();
   };
 }
-const nombreInst = i => ({ piano: "🎹 Piano", guitarra: "🎸 Guitarra", bajo: "🎸 Bajo", produccion: "🎛️ Producción" }[i] || i);
+const nombreInst = i => ({ piano: "Piano", guitarra: "Guitarra", bajo: "Bajo", produccion: "Producción" }[i] || i);
+const ANIMOS = ["Costó", "Normal", "Bien", "Muy bien"];
 
 // ---------------- HOY ----------------
 function vistaHoy(v) {
@@ -199,60 +200,73 @@ function vistaHoy(v) {
   const minHoy = minutosPorDia()[hoyISO()] || 0;
   const tareas = db.tareas.filter(t => t.asignadaA === db.usuarioActual && t.estado !== "hecha");
   const saludo = yo().nombre ? `Hola, ${esc(yo().nombre)}` : "Hoy";
+  const fila = (x, i) => {
+    const estado = x.completado ? "done" : i < r.idx ? "done skip" : i === r.idx ? "current" : "";
+    const chk = x.completado ? `<span class="check on">${ic("check", 16)}</span>` : i < r.idx ? `<span class="check skip"></span>` : `<span class="check"></span>`;
+    return `<div class="lrow area-${x.area} ${estado}">${chk}<span class="t">${esc(x.titulo)}</span><span class="tag"><span class="dot"></span>${area(x.area).nombre}</span><span class="num">${x.minutos} min</span></div>`;
+  };
+  const pend = r.bloques.map((x, i) => [x, i]).filter(([, i]) => i >= r.idx);
+  const listos = r.bloques.map((x, i) => [x, i]).filter(([, i]) => i < r.idx);
   v.innerHTML = `
   <h1>${saludo}</h1>
-  <div class="card">
-    <div class="row">
-      <div style="flex:1 1 100%"><b>Rutina de hoy</b><div class="muted small">${hechos}/${r.bloques.length} bloques · ${minHoy} min practicados ${minHoy >= MINIMO_RACHA ? "✅" : `(mínimo para la racha: ${MINIMO_RACHA})`}</div></div>
-      <select id="hInst" style="width:auto">${["piano","guitarra","bajo","produccion"].map(i => `<option value="${i}" ${i === r.instrumento ? "selected" : ""}>${nombreInst(i)}</option>`).join("")}</select>
-      <select id="hMin" style="width:auto">${[20,30,45,60].map(m => `<option value="${m}" ${m === r.minutos ? "selected" : ""}>${m} min</option>`).join("")}</select>
-    </div>
+  <p class="lead">${hechos} de ${r.bloques.length} bloques · ${minHoy} min hoy${minHoy >= MINIMO_RACHA ? " · la racha está a salvo" : ` · ${MINIMO_RACHA} min mantienen la racha`}</p>
+  <div class="row" style="align-items:flex-end">
+    <div class="seg grow">${["piano","guitarra","bajo","produccion"].map(i => `<button data-inst="${i}" class="${i === r.instrumento ? "on" : ""}">${nombreInst(i)}</button>`).join("")}</div>
+    <select id="hMin" style="width:auto">${[20,30,45,60].map(m => `<option value="${m}" ${m === r.minutos ? "selected" : ""}>${m} min</option>`).join("")}</select>
   </div>
 
   ${b ? `
-  <div class="card block current area-${b.area}">
-    <div class="row"><span class="dot"></span><b class="grow">${area(b.area).emoji} ${area(b.area).nombre} · ${esc(b.titulo)}</b><span class="chip">Nivel ${b.nivel}</span></div>
-    <p>${esc(b.desc)}</p>
+  <div class="focus area-${b.area}" style="margin-top:20px">
+    <div class="focus-top"><span class="tag"><span class="dot"></span>${area(b.area).nombre}</span><span class="chip">Nivel ${b.nivel} · ${NIVELES[b.nivel - 1].nombre}</span></div>
+    <h2 style="margin:10px 0 4px;font-size:20px">${esc(b.titulo)}</h2>
+    <p class="muted">${esc(b.desc)}</p>
     <div class="timer" id="timer">${fmt(Math.ceil(b.restante ?? b.minutos * 60))}</div>
-    <div class="bar" style="margin:8px 0 14px"><i id="timerBar" style="width:${b.restante === null ? 0 : 100 - 100 * b.restante / (b.minutos * 60)}%"></i></div>
-    <div class="row" style="justify-content:center">
-      ${T.corriendo ? `<button class="btn" id="tPausa">⏸ Pausar</button>` : `<button class="btn primary" id="tPlay">▶ ${b.restante === null ? "Empezar" : "Seguir"}</button>`}
-      <button class="btn ok" id="tListo">✓ Listo</button>
-      <button class="btn" id="tSaltar" title="Pasa al siguiente sin sumar punto">Saltar</button>
-      ${b.area === "oido" ? `<button class="btn" id="tOido">👂 Abrir ejercicios</button>` : ""}
-      ${b.area === "composicion" ? `<button class="btn" id="tBoceto">✍️ Nuevo boceto</button>` : ""}
+    <div class="bar"><i id="timerBar" style="width:${b.restante === null ? 0 : 100 - 100 * b.restante / (b.minutos * 60)}%"></i></div>
+    <div class="actions">
+      ${T.corriendo ? `<button class="btn big" id="tPausa">${ic("pausa")}Pausar</button>` : `<button class="btn primary big" id="tPlay">${ic("play")}${b.restante === null ? "Empezar" : "Seguir"}</button>`}
+      <button class="btn ok big" id="tListo">${ic("check")}Listo</button>
+      <button class="btn ghost big" id="tSaltar" title="Pasa al siguiente sin sumar punto">${ic("saltar")}Saltar</button>
     </div>
+    ${b.area === "oido" || b.area === "composicion" ? `<div class="actions" style="margin-top:8px">
+      ${b.area === "oido" ? `<button class="btn sm" id="tOido">${ic("oido", 16)}Abrir ejercicios de oído</button>` : ""}
+      ${b.area === "composicion" ? `<button class="btn sm" id="tBoceto">${ic("bocetos", 16)}Nuevo boceto</button>` : ""}</div>` : ""}
   </div>` : `
-  <div class="card"><h3>🎉 Rutina terminada</h3><p class="muted">¿Cómo te fue? Una línea alcanza: te va a servir para ver tu evolución.</p>
+  <div class="focus" style="margin-top:20px"><h2 style="margin:0 0 4px">Rutina terminada</h2><p class="muted">¿Cómo te fue? Una línea alcanza: te va a servir para ver tu evolución.</p>
     <textarea id="hNotas" placeholder="Qué salió bien, qué costó, qué repetir mañana">${esc(sesionDeHoy().notas)}</textarea>
-    <div class="row" style="margin-top:8px">${["😣","😐","🙂","😄"].map((e, i) => `<button class="btn sm" data-animo="${i}" style="${sesionDeHoy().animo === i ? "border-color:var(--accent)" : ""}">${e}</button>`).join("")}
+    <div class="row" style="margin-top:10px">${ANIMOS.map((e, i) => `<button class="btn sm ${sesionDeHoy().animo === i ? "primary" : ""}" data-animo="${i}">${e}</button>`).join("")}
     <span class="grow"></span><button class="btn primary" id="hGuardarNotas">Guardar</button></div></div>`}
 
-  <h2>Bloques</h2>
-  ${r.bloques.map((x, i) => `<div class="card block area-${x.area} ${x.completado ? "done" : ""} ${i === r.idx ? "current" : ""}" style="padding:10px 14px">
-    <div class="row"><span class="grow">${x.completado ? "✅" : i < r.idx ? "⏭️" : "⬜"} <b>${area(x.area).nombre}</b> · ${esc(x.titulo)}</span><span class="muted small">${x.minutos} min</span></div></div>`).join("")}
+  ${pend.length ? `<div class="sec-head" data-sec="pend">${ic("chevron")}Pendientes <span class="n">${pend.length}</span></div>
+  <div class="lhead"><span></span><span>Bloque</span><span class="c3">Área</span><span style="text-align:right">Tiempo</span></div>
+  <div class="list">${pend.map(([x, i]) => fila(x, i)).join("")}</div>` : ""}
+  ${listos.length ? `<div class="sec-head" data-sec="hechos">${ic("chevron")}Hechos <span class="n">${listos.length}</span></div>
+  <div class="list">${listos.map(([x, i]) => fila(x, i)).join("")}</div>` : ""}
+
+  <div class="sec-head">${ic("chevron")}Tareas <span class="n">${tareas.length}</span></div>
+  <div class="list">
+    ${tareas.map(t => `<label class="lrow ${t.area ? "area-" + t.area : ""}" style="margin:0;color:inherit;cursor:pointer"><input type="checkbox" data-tarea="${t.id}" style="width:18px;height:18px">
+      <span class="t">${esc(t.titulo)} ${t.asignadaPor ? `<span class="chip">de tu profe</span>` : ""}</span>
+      <span class="tag">${t.area ? `<span class="dot"></span>${area(t.area)?.nombre}` : ""}</span><span class="num small">${t.vence ? t.vence.slice(5).split("-").reverse().join("/") : ""}</span></label>`).join("")}
+    <div class="addrow"><span class="muted" style="width:26px">${ic("mas")}</span>
+      <input id="tNueva" placeholder="Agregar tarea y Enter…" style="border:0;box-shadow:none;padding:6px 0;flex:1 1 180px;width:auto">
+      <select id="tArea" style="width:auto"><option value="">Área</option>${AREAS.map(a => `<option value="${a.id}">${a.nombre}</option>`).join("")}</select>
+      <input type="date" id="tVence" style="width:auto"></div>
+  </div>
+  ${tareas.length ? "" : `<p class="muted small">Objetivos de la semana, como "sacar el estribillo de X". A futuro, acá aparecen las tareas que asigne un profesor.</p>`}
 
   <h2>Metrónomo</h2>
-  <div class="card"><div class="row">
-    <button class="btn ${Sonido.metroOn ? "bad" : "primary"}" id="mBtn">${Sonido.metroOn ? "■ Parar" : "▶ Metrónomo"}</button>
-    <input type="range" id="mBpm" min="40" max="220" value="${db.ajustes.bpm}" class="grow" style="padding:0">
-    <b id="mVal" style="width:70px;text-align:right">${db.ajustes.bpm} bpm</b>
+  <div class="card soft"><div class="row">
+    <button class="btn ${Sonido.metroOn ? "bad" : "primary"}" id="mBtn">${Sonido.metroOn ? ic("stop") + "Parar" : ic("metronomo") + "Metrónomo"}</button>
+    <input type="range" id="mBpm" min="40" max="220" value="${db.ajustes.bpm}" class="grow">
+    <b id="mVal" style="width:72px;text-align:right;font-variant-numeric:tabular-nums">${db.ajustes.bpm} bpm</b>
   </div></div>
 
-  <h2>Tareas</h2>
-  <div class="card">
-    ${tareas.length ? tareas.map(t => `<div class="row" style="margin:4px 0"><input type="checkbox" data-tarea="${t.id}" style="width:auto">
-      <span class="grow">${esc(t.titulo)} ${t.area ? `<span class="chip">${area(t.area)?.nombre}</span>` : ""} ${t.vence ? `<span class="muted small">vence ${t.vence}</span>` : ""}
-      ${t.asignadaPor ? `<span class="chip">de tu profe</span>` : ""}</span></div>`).join("") : `<p class="muted small">Sin tareas pendientes. Sirven para objetivos de la semana (ej. "sacar el estribillo de X"). A futuro, acá van a aparecer las tareas que asigne un profesor.</p>`}
-    <div class="row" style="margin-top:8px"><input id="tNueva" class="grow" placeholder="Nueva tarea…" style="width:auto">
-      <select id="tArea" style="width:auto"><option value="">Área</option>${AREAS.map(a => `<option value="${a.id}">${a.nombre}</option>`).join("")}</select>
-      <input type="date" id="tVence" style="width:auto"><button class="btn" id="tAgregar">Agregar</button></div>
-  </div>
-
-  <div class="card"><div class="row"><span class="grow muted small">¿Practicaste fuera de la rutina?</span><button class="btn sm" id="hLibre">+ Registrar práctica libre</button></div></div>
+  <div class="row" style="margin-top:20px"><span class="grow muted small">¿Practicaste fuera de la rutina?</span><button class="btn sm" id="hLibre">${ic("mas", 16)}Registrar práctica libre</button></div>
   `;
-
-  $("#hInst").onchange = e => { db.ajustes.instrumentoHoy = e.target.value; rehacerRutina(); };
+  document.querySelectorAll("[data-sec]").forEach(h => h.onclick = () => { h.classList.toggle("cerrado"); let n = h.nextElementSibling; while (n && !n.classList.contains("sec-head") && n.tagName !== "H2") { n.style.display = h.classList.contains("cerrado") ? "none" : ""; n = n.nextElementSibling; } });
+  document.querySelectorAll("[data-inst]").forEach(x => x.onclick = () => { if (x.dataset.inst === r.instrumento) return; db.ajustes.instrumentoHoy = x.dataset.inst; rehacerRutina(); });
+  $("#tNueva").onkeydown = e => { if (e.key === "Enter") agregarTarea(); };
+  $("#tArea").onchange = () => $("#tNueva").focus();
   $("#hMin").onchange = e => { db.ajustes.minutosRutina = +e.target.value; rehacerRutina(); };
   if (b) {
     $("#tPlay") && ($("#tPlay").onclick = iniciarTimer);
@@ -268,12 +282,12 @@ function vistaHoy(v) {
   $("#mBtn").onclick = () => { Sonido.metroOn ? Sonido.metroStop() : Sonido.metroStart(db.ajustes.bpm); render(); };
   $("#mBpm").oninput = e => { db.ajustes.bpm = +e.target.value; $("#mVal").textContent = `${e.target.value} bpm`; Sonido.metroBpm(+e.target.value); };
   $("#mBpm").onchange = guardar;
-  document.querySelectorAll("[data-tarea]").forEach(c => c.onchange = () => { const t = db.tareas.find(t => t.id === c.dataset.tarea); t.estado = "hecha"; t.hecha = new Date().toISOString(); if (t.area) sumarPunto(t.area); guardar(); toast("Tarea hecha ✓"); render(); });
-  $("#tAgregar").onclick = () => {
+  document.querySelectorAll("[data-tarea]").forEach(c => c.onchange = () => { const t = db.tareas.find(t => t.id === c.dataset.tarea); t.estado = "hecha"; t.hecha = new Date().toISOString(); if (t.area) sumarPunto(t.area); guardar(); toast("Tarea hecha"); render(); });
+  function agregarTarea() {
     const titulo = $("#tNueva").value.trim(); if (!titulo) return;
     db.tareas.push({ id: uid(), asignadaA: db.usuarioActual, asignadaPor: null, titulo, area: $("#tArea").value || null, descripcion: "", vence: $("#tVence").value || null, estado: "pendiente", creada: new Date().toISOString() });
     guardar(); render();
-  };
+  }
   $("#hLibre").onclick = () => {
     const m = +prompt("¿Cuántos minutos?", "20"); if (!m) return;
     const a = prompt("¿Qué área? (tecnica, teoria, oido, armonia, composicion) — o dejalo vacío", "") || null;
@@ -301,7 +315,7 @@ function vistaNiveles(v) {
     const pr = p[a.id]; const pl = PLAN[a.id][pr.nivel]; const s = puedeSubir(a.id);
     const oi = a.id === "oido" ? precisionOido(pr.nivel) : null;
     return `<div class="card block area-${a.id}">
-      <div class="row"><h3 class="grow">${a.emoji} ${a.nombre}</h3><span class="chip">Nivel ${pr.nivel} · ${NIVELES[pr.nivel - 1].nombre}</span></div>
+      <div class="row"><h3 class="grow"><span class="tag" style="font-size:15px;color:var(--text);font-weight:600"><span class="dot"></span>${a.nombre}</span></h3><span class="chip">Nivel ${pr.nivel} · ${NIVELES[pr.nivel - 1].nombre}</span></div>
       <div class="lvl-steps">${NIVELES.map(n => `<b class="${n.n <= pr.nivel ? "on" : ""}"></b>`).join("")}</div>
       <div class="small muted">Bloques en este nivel: ${Math.min(pr.puntos, PUNTOS_POR_NIVEL)}/${PUNTOS_POR_NIVEL}${oi ? ` · Precisión: ${oi.pct}% (${oi.n}/20)` : ""}</div>
       <div class="bar" style="margin:6px 0 10px"><i style="width:${Math.min(100, 100 * pr.puntos / PUNTOS_POR_NIVEL)}%"></i></div>
@@ -320,7 +334,7 @@ function vistaNiveles(v) {
     const id = b.dataset.subir; const pr = p[id];
     if (!confirm(`Antes de subir: ¿cumplís estos objetivos?\n\n• ${PLAN[id][pr.nivel].objetivos.join("\n• ")}`)) return;
     pr.nivel++; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO() });
-    db.rutinaHoy = null; guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel} 🎉`); render();
+    db.rutinaHoy = null; guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel}`); render();
   });
   document.querySelectorAll("[data-bajar]").forEach(b => b.onclick = () => {
     const pr = p[b.dataset.bajar]; if (!confirm("¿Bajar un nivel en esta área? Está bien hacerlo si te quedó grande.")) return;
@@ -347,9 +361,9 @@ function vistaOido(v) {
     <h3>${tituloJuego(juego.tipo)}</h3>
     <p class="muted small">${ayudaJuego(juego.tipo)}</p>
     <div class="row" style="justify-content:center">
-      <button class="btn primary" id="oNueva">${O.pregunta ? "Siguiente" : "▶ Empezar"}</button>
-      <button class="btn" id="oRepetir" ${O.pregunta ? "" : "disabled"}>🔁 Repetir</button>
-      ${juego.tipo !== "progresiones" ? `<button class="btn" id="oRef" ${O.pregunta ? "" : "disabled"}>🎯 Tónica</button>` : ""}
+      <button class="btn primary" id="oNueva">${O.pregunta ? "Siguiente" : ic("play") + "Empezar"}</button>
+      <button class="btn" id="oRepetir" ${O.pregunta ? "" : "disabled"}>${ic("repetir")}Repetir</button>
+      ${juego.tipo !== "progresiones" ? `<button class="btn" id="oRef" ${O.pregunta ? "" : "disabled"}>${ic("diana")}Tónica</button>` : ""}
     </div>
     <div class="opts" id="oOpts">${juego.set.map(k => `<button class="btn" data-r="${esc(k)}" ${O.pregunta ? "" : "disabled"}>${esc(etiqueta(juego.tipo, k))}</button>`).join("")}</div>
     <p id="oFeedback" style="min-height:24px;margin-top:12px"></p>
@@ -406,7 +420,7 @@ function responder(r, boton) {
   if (!ok) document.querySelector(`[data-r="${CSS.escape(q.k)}"]`)?.classList.add("right");
   const ref = q.tipo === "intervalos" && REF_INTERVALOS[q.k] ? ` · Referencia: <i>${esc(REF_INTERVALOS[q.k])}</i>` : "";
   const pr = precisionOido(O.nivel); $("#oStats").textContent = `Sesión: ${O.aciertos}/${O.total} · Últimos 20 del nivel: ${pr.pct}% (${pr.n})`;
-  $("#oFeedback").innerHTML = (ok ? "✅ ¡Bien!" : `❌ Era <b>${esc(etiqueta(q.tipo, q.k))}</b>`) + ref;
+  $("#oFeedback").innerHTML = (ok ? `<b style="color:var(--ok)">¡Bien!</b>` : `<span style="color:var(--bad)">Era</span> <b>${esc(etiqueta(q.tipo, q.k))}</b>`) + ref;
 }
 
 // ---------------- BOCETOS ----------------
@@ -415,7 +429,7 @@ function nuevoBoceto() {
   const b = { id: uid(), usuarioId: db.usuarioActual, titulo: "", tonalidad: "C", tempo: 90, compas: "4/4", acordes: "", notas: "", estado: "idea", creado: new Date().toISOString(), editado: new Date().toISOString() };
   db.bocetos.unshift(b); guardar(); return b.id;
 }
-const ESTADOS = { idea: "💡 Idea", desarrollo: "🛠️ En desarrollo", terminado: "✅ Terminado" };
+const ESTADOS = { idea: "Idea", desarrollo: "En desarrollo", terminado: "Terminado" };
 function vistaBocetos(v) {
   if (editando) return vistaEditor(v);
   const mis = db.bocetos.filter(b => b.usuarioId === db.usuarioActual);
@@ -445,7 +459,7 @@ function vistaEditor(v) {
     <label>Progresión (un acorde por compás, separados por espacio o |. Ej: Am F C G · Dm7 G7 Cmaj7 · Lam Fa Do Sol)</label>
     <textarea id="eAcordes" class="chordline" placeholder="Am | F | C | G">${esc(b.acordes)}</textarea>
     <div class="row" style="margin-top:8px">
-      <button class="btn primary" id="ePlay">▶ Escuchar progresión</button>
+      <button class="btn primary" id="ePlay">${ic("play")}Escuchar progresión</button>
       <select id="ePulsos" style="width:auto"><option value="4">1 acorde = 4 pulsos</option><option value="2">2 pulsos</option><option value="3">3 pulsos</option></select>
       <span id="eErr" class="small" style="color:var(--bad)"></span>
     </div>
@@ -510,8 +524,8 @@ function vistaRegistro(v) {
   const maxArea = Math.max(1, ...Object.values(porArea));
   const mpd = minutosPorDia();
   // Calendario de 12 semanas que termina hoy
-  const dias = []; const d = new Date(); d.setDate(d.getDate() - 83 - ((d.getDay() + 6) % 7 === 6 ? 0 : 0));
-  for (let i = 0; i < 84; i++) { const k = hoyISO(d); const m = mpd[k] || 0; dias.push(`<i title="${k}: ${m} min" class="${m >= 40 ? "l3" : m >= MINIMO_RACHA ? "l2" : m > 0 ? "l1" : ""}"></i>`); d.setDate(d.getDate() + 1); }
+  const dias = []; const d = new Date(); d.setDate(d.getDate() - 77 - ((d.getDay() + 6) % 7)); const hoyK = hoyISO();
+  for (let i = 0; i < 84; i++) { const k = hoyISO(d); const m = mpd[k] || 0; dias.push(k > hoyK ? `<i style="visibility:hidden"></i>` : `<i title="${k}: ${m} min" class="${m >= 40 ? "l3" : m >= MINIMO_RACHA ? "l2" : m > 0 ? "l1" : ""}"></i>`); d.setDate(d.getDate() + 1); }
   v.innerHTML = `
   <h1>Registro</h1>
   <div class="stats">
@@ -520,18 +534,18 @@ function vistaRegistro(v) {
     <div class="stat"><b>${Math.round(total / 6) / 10}</b><span class="small muted">horas totales</span></div>
   </div>
   <h2>Últimas 12 semanas</h2>
-  <div class="card"><div class="cal">${dias.join("")}</div><div class="muted small" style="margin-top:6px">Verde fuerte: 40+ min · Verde: ${MINIMO_RACHA}+ min (cuenta para la racha)</div></div>
+  <div class="card"><div class="cal">${dias.join("")}</div><div class="muted small" style="margin-top:6px">Más oscuro: 40+ min · Medio: ${MINIMO_RACHA}+ min (cuenta para la racha) · Claro: algo de práctica</div></div>
   <h2>Minutos por área</h2>
   <div class="card">${AREAS.map(a => `<div class="area-${a.id}" style="margin:6px 0"><div class="row small"><span class="grow"><span class="dot"></span>${a.nombre}</span><span>${porArea[a.id]} min</span></div>
     <div class="bar"><i style="width:${100 * porArea[a.id] / maxArea}%"></i></div></div>`).join("")}
     <div class="muted small" style="margin-top:6px">Si un área queda muy atrás, es la que está frenando tu nivel general.</div></div>
   <h2>Sesiones</h2>
-  ${ses.length ? ses.slice(0, 40).map(s => `<div class="card" style="padding:10px 14px"><div class="row"><b class="grow">${s.fecha}</b>${s.animo !== null ? ["😣","😐","🙂","😄"][s.animo] : ""}<span class="chip">${s.tipo}</span><span>${s.minutos} min</span></div>
+  ${ses.length ? ses.slice(0, 40).map(s => `<div class="card" style="padding:10px 14px"><div class="row"><b class="grow">${s.fecha}</b>${s.animo !== null && s.animo !== undefined ? `<span class="chip">${ANIMOS[s.animo]}</span>` : ""}<span class="chip">${s.tipo}</span><span>${s.minutos} min</span></div>
     ${s.bloques.length ? `<div class="small muted">${s.bloques.map(b => `${area(b.area)?.nombre}: ${esc(b.titulo)}${b.completado ? "" : " (parcial)"}`).join(" · ")}</div>` : ""}
-    ${s.notas ? `<div class="small" style="margin-top:4px">📝 ${esc(s.notas)}</div>` : ""}</div>`).join("") : `<div class="card muted">Todavía no hay sesiones. Arrancá hoy con la rutina.</div>`}
+    ${s.notas ? `<div class="small" style="margin-top:4px">${esc(s.notas)}</div>` : ""}</div>`).join("") : `<div class="card muted">Todavía no hay sesiones. Arrancá hoy con la rutina.</div>`}
   <h2>Tus datos</h2>
   <div class="card"><p class="small muted">Todo se guarda en este dispositivo (no se sube a ningún lado). Para pasar tu progreso del celu a la compu, exportá y después importá el archivo.</p>
-    <div class="row"><button class="btn" id="rExport">⬇ Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">⬆ Importar<input type="file" id="rImport" accept="application/json" hidden></label>
+    <div class="row"><button class="btn" id="rExport">${ic("bajar")}Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">${ic("subir")}Importar<input type="file" id="rImport" accept="application/json" hidden></label>
     <span class="grow"></span><button class="btn sm bad" id="rReset">Empezar de cero</button></div></div>`;
   $("#rExport").onclick = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
@@ -546,6 +560,9 @@ function vistaRegistro(v) {
 }
 
 // ---------------- Arranque ----------------
+document.querySelectorAll("[data-ic]").forEach(el => el.outerHTML = ic(el.dataset.ic, 22));
+$("#logo").innerHTML = ic("logo", 17);
+{ const f = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
 pintarRacha(); render();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });
