@@ -155,13 +155,14 @@ function completarBloque(saltar = false) {
 let tab = "hoy";
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => irA(b.dataset.tab));
 function irA(t) {
+  if (t !== "partituras") pPausa();
   tab = t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   window.scrollTo(0, 0); render();
 }
 function render() {
-  const v = $("#view");
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras");
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, partituras: vistaPartituras, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -461,6 +462,7 @@ function vistaEditor(v) {
     <div class="row" style="margin-top:8px">
       <button class="btn primary" id="ePlay">${ic("play")}Escuchar progresión</button>
       <select id="ePulsos" style="width:auto"><option value="4">1 acorde = 4 pulsos</option><option value="2">2 pulsos</option><option value="3">3 pulsos</option></select>
+      <button class="btn" id="eVer">${ic("partituras")}Ver en el reproductor</button>
       <span id="eErr" class="small" style="color:var(--bad)"></span>
     </div>
     <label>Notas, letra, melodía, ideas de arreglo</label>
@@ -481,6 +483,12 @@ function vistaEditor(v) {
     const { acordes, malos } = leerProgresion(b.acordes);
     $("#eErr").textContent = malos.length ? `No entendí: ${malos.join(", ")}` : "";
     if (acordes.length) Sonido.tocarProgresion(acordes, b.tempo, +$("#ePulsos").value);
+  };
+  $("#eVer").onclick = () => {
+    const { acordes, malos } = leerProgresion(b.acordes);
+    $("#eErr").textContent = malos.length ? `No entendí: ${malos.join(", ")}` : "";
+    if (!acordes.length) return;
+    piezaDesdeProgresion(b.titulo, acordes, b.tempo, +$("#ePulsos").value, b.tonalidad); irA("partituras");
   };
   analizar(b);
 }
