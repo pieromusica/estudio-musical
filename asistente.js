@@ -297,7 +297,7 @@ function vistaBuscarCancion(v) {
     ${cbVersionesHTML(R)}
     ${R.recursos?.length ? `<h3>Para tocarla</h3><ul class="cn-hall">${R.recursos.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${R.notas ? `<p class="small muted">${esc(R.notas)}</p>` : ""}
-    ${R.letra_url ? `<p><a href="${esc(R.letra_url)}" target="_blank" rel="noopener">${ic("enlace", 14)} Ver la letra</a></p>` : ""}
+    ${R.letra_url ? `<p><a class="cb-link" href="${esc(R.letra_url)}" target="_blank" rel="noopener">${ic("enlace", 14)}Ver la letra</a></p>` : ""}
     <p class="small muted">≈ US$ ${R.costo.toFixed(3).replace(".", ",")}${R.busquedas ? ` + ${R.busquedas} búsquedas` : ""}</p>
   </div>` : ""}`}`;
   $("#cbVolver").onclick = () => { CN.vista = "lista"; render(); };
