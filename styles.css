@@ -170,6 +170,8 @@ main.wide{max-width:1040px}
 .son-lat>.grow{flex:1 1 260px}
 .son-nivel{width:120px;height:6px;background:var(--soft2);border-radius:99px;overflow:hidden}
 .son-nivel>i{display:block;height:100%;width:0;background:var(--ok);border-radius:99px}
+.son-pasos{margin:10px 0 8px;padding-left:20px;line-height:1.6}
+.son-pasos a{color:var(--accent)}
 .midi-dot{width:8px;height:8px;border-radius:50%;background:#c4c6cc;display:inline-block}
 .midi-dot.conectado{background:var(--ok);box-shadow:0 0 0 3px #d6f0e3}
 .midi-dot.pidiendo{background:var(--arm)}

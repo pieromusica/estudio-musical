@@ -1,6 +1,37 @@
-// Audio generado en el navegador (Web Audio API). Sin archivos de sonido.
+// Audio en el navegador (Web Audio API): síntesis y pianos sampleados (lib/pianos, se bajan al elegirlos).
 const Sonido = (() => {
   let ctx = null, master = null, vivo = null, volVivo = 1;
+  // Pianos: "nivel" iguala el volumen de cada banco con el del sintetizado
+  const PIANOS = { cola: { nombre: "Piano de cola", nivel: 3.8 }, brillante: { nombre: "Piano brillante", nivel: 14 },
+    electrico: { nombre: "Piano eléctrico", nivel: 11 }, fm: { nombre: "Piano eléctrico FM", nivel: 11 }, sintetizado: { nombre: "Sintetizado (liviano)" } };
+  const MUESTRAS = [21]; for (let m = 24; m <= 108; m += 3) MUESTRAS.push(m); // A0, C1, D#1, F#1, A1 … C8
+  const nombreMuestra = m => ["C", "Ds", "Fs", "A"][(m % 12) / 3] + (Math.floor(m / 12) - 1);
+  const bancos = {}; // id -> { buf: Map(midi -> AudioBuffer), listo, promesa }
+  let piano = null, salida = null; // salida: función que manda las notas a la DAW (entrada.js) en lugar de sonar acá
+  const pianoActual = () => piano || (typeof AUD !== "undefined" && PIANOS[AUD.piano] ? AUD.piano : "cola");
+  function cargarPiano(id) {
+    if (!PIANOS[id] || id === "sintetizado") return Promise.resolve(true);
+    if (bancos[id]) return bancos[id].promesa;
+    const b = bancos[id] = { buf: new Map(), listo: false };
+    b.promesa = Promise.all(MUESTRAS.map(m => fetch(`lib/pianos/${id}/${nombreMuestra(m)}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then(a => new Promise((ok, mal) => ac().decodeAudioData(a, ok, mal))).then(x => b.buf.set(m, x))))
+      .then(() => (b.listo = true)).catch(() => { delete bancos[id]; return false; });
+    return b.promesa;
+  }
+  // Baja los archivos sin crear el contexto de audio (así el primer sonido ya sale con el piano elegido)
+  function precargar() { const id = pianoActual(); if (id !== "sintetizado" && !bancos[id]) MUESTRAS.forEach(m => fetch(`lib/pianos/${id}/${nombreMuestra(m)}.mp3`).catch(() => {})); }
+  function elegirPiano(id) { piano = PIANOS[id] ? id : "cola"; return ctx ? cargarPiano(piano) : Promise.resolve(false); }
+  const pianoListo = id => id === "sintetizado" || !!bancos[id]?.listo;
+  // Toca la muestra más cercana, afinada con playbackRate. vel 0..1: más fuerte y más brillante
+  function muestra(midi, t, pico, vel, dest) {
+    const id = pianoActual(), b = bancos[id]; if (!b?.listo) return null;
+    const base = MUESTRAS.reduce((a, m) => Math.abs(m - midi) < Math.abs(a - midi) ? m : a);
+    const c = ac(), src = c.createBufferSource(); src.buffer = b.buf.get(base); src.playbackRate.value = Math.pow(2, (midi - base) / 12);
+    const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700 + 15000 * Math.pow(vel, 1.6);
+    const g = c.createGain(); g.gain.setValueAtTime(pico * PIANOS[id].nivel, t);
+    src.connect(f); f.connect(g); g.connect(dest); src.start(t);
+    return { g, src };
+  }
   // Baja latencia (por defecto): pide el búfer más chico que acepte la placa de audio
   const bajaLatencia = () => typeof AUD === "undefined" || AUD.bajaLatencia !== false;
   function ac() {
@@ -14,6 +45,7 @@ const Sonido = (() => {
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
       vivo = ctx.createGain(); vivo.gain.value = 0.55 * volVivo; vivo.connect(lim); lim.connect(ctx.destination);
+      cargarPiano(pianoActual());
     }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;
@@ -55,15 +87,18 @@ const Sonido = (() => {
 
   // Sonido tipo "piano eléctrico" simple: dos osciladores + envolvente
   // Bus detenible: todo lo que se programa en un bus se puede cortar de golpe (ej. al cambiar de ejemplo)
-  let busActual = null;
+  let busActual = null; const busDe = new WeakMap();
   function bus() {
     const c = ac(); const g = c.createGain(); g.connect(master);
-    const b = { out: g, stop() { try { g.gain.setTargetAtTime(0.0001, c.currentTime, 0.02); setTimeout(() => g.disconnect(), 300); } catch (e) {} } };
-    return b;
+    const b = { out: g, alParar: new Set(), stop() { b.alParar.forEach(f => f()); b.alParar.clear(); try { g.gain.setTargetAtTime(0.0001, c.currentTime, 0.02); setTimeout(() => g.disconnect(), 300); } catch (e) {} } };
+    busDe.set(g, b); return b;
   }
   function nuevoBus() { busActual?.stop(); busActual = bus(); return busActual; }
   function callar() { busActual?.stop(); busActual = null; }
   function nota(midi, t, dur = 1, vel = 0.35, dest = null) {
+    if (salida) return salida(midi, t, dur, Math.min(1, vel / 0.42), dest && busDe.get(dest));
+    const m = muestra(midi, t, vel, Math.min(1, vel / 0.42), dest || master);
+    if (m) { m.g.gain.setTargetAtTime(0.0001, t + dur, 0.12); m.src.stop(t + dur + 1); return; }
     const c = ac();
     const g = c.createGain();
     const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2200 + midi * 10;
@@ -194,6 +229,7 @@ const Sonido = (() => {
   // Notas sostenidas (teclado MIDI): suenan hasta que se suelta la tecla
   function notaOn(midi, vel = 0.7) {
     const c = ac(), t = c.currentTime;
+    const m = muestra(midi, t, (0.04 + 0.42 * vel * vel) * 1.25, vel, vivo); if (m) return m;
     const g = c.createGain(); const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800 + vel * 2600 + midi * 8;
     const o1 = c.createOscillator(); o1.type = "triangle"; o1.frequency.value = freq(midi);
     const o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = freq(midi) * 2;
@@ -207,11 +243,11 @@ const Sonido = (() => {
   }
   function notaOff(h) {
     if (!h) return; const t = ac().currentTime;
-    h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0.0001, t, 0.08);
-    h.o1.stop(t + 0.6); h.o2.stop(t + 0.6);
+    h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0.0001, t, h.src ? 0.1 : 0.08);
+    if (h.src) h.src.stop(t + 1); else { h.o1.stop(t + 0.6); h.o2.stop(t + 0.6); }
   }
 
-  return { ac, reiniciar, tiempoEn, latenciaSalida, setVolVivo, monitor, monitorOff, monitorVol, monitorNivel, get monitorActivo() { return mon; },
+  return { ac, reiniciar, PIANOS, elegirPiano, precargar, pianoActual, pianoListo, set salida(f) { salida = f; }, get salida() { return salida; }, tiempoEn, latenciaSalida, setVolVivo, monitor, monitorOff, monitorVol, monitorNivel, get monitorActivo() { return mon; },
     nota, notaOn, notaOff, tocar, campana, click, golpe, bus, nuevoBus, callar, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
     NOMBRES, LATINO, INTERVALOS, NOMBRE_INTERVALO, ACORDES, NOMBRE_ACORDE, ESCALAS, NOMBRE_ESCALA, GRADOS,
     parseAcorde, midisDeAcorde, tocarProgresion, voicing };

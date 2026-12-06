@@ -1,0 +1,12 @@
+Sonidos de piano sampleados (mp3, una muestra cada 3 semitonos de A0 a C8)
+
+cola/       Salamander Grand Piano V3, de Alexander Holm.
+            Licencia Creative Commons Attribution 3.0 (CC BY 3.0).
+            https://archive.org/details/SalamanderGrandPianoV3
+            Muestras en mp3 tomadas de https://github.com/Tonejs/audio (salamander).
+
+brillante/  "Bright Acoustic Piano", "Electric Piano 1" y "Electric Piano 2"
+electrico/  del banco FluidR3_GM de Frank Wen (licencia MIT), renderizados a mp3 por
+fm/         Benjamin Gleitzman en https://github.com/gleitz/midi-js-soundfonts (licencia MIT).
+            Copyright (C) 2012 Benjamin Gleitzman. Se permite usar, copiar, modificar y
+            distribuir, conservando este aviso. SIN GARANTÍA DE NINGÚN TIPO.
