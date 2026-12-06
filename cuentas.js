@@ -88,7 +88,7 @@ async function entrarComo(nombre) {
   if (!datos.usuarios[0].nombre) datos.usuarios[0].nombre = nombre;
   if (T.corriendo) pausarTimer();
   fijarCuenta({ id, nombre: remoto?.nombre || nombre, subido: remoto?.actualizado || null, cambios: !remoto });
-  db = datos; db.libros ||= {}; db.ajustes ||= {}; O.nivel = null; editando = null; RT.res = null;
+  db = datos; db.libros ||= {}; db.ajustes ||= {}; O.nivel = null; editando = null; RT.res = null; cnParar(); CN.vista = "lista"; CN.id = null; AS.hist = null;
   CUENTA.sincronizado = true; CUENTA.pendiente = false;
   localStorage.setItem(claveLocal(), JSON.stringify(db)); pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); tab = "hoy"; marcarNav(); window.scrollTo(0, 0); render();
   if (nubeLista() && !remoto && db.ajustes.configurado) subirCuenta();
