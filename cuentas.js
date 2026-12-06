@@ -87,7 +87,7 @@ async function entrarComo(nombre) {
   const local = (() => { try { return JSON.parse(localStorage.getItem(`${CLAVE}:${id}`)); } catch (e) { return null; } })();
   let datos = remoto?.datos ? conLoLocal(remoto.datos, local) : local;
   const sinDueño = !cuentaActiva() && db.ajustes?.configurado && !localStorage.getItem(`${CLAVE}:migrado`);
-  if (!datos && sinDueño && confirm(`¿Pasar el progreso que ya tenés en este dispositivo a la cuenta "${nombre}"?`)) { datos = db; localStorage.setItem(`${CLAVE}:migrado`, "1"); }
+  if (!datos && sinDueño && await confirmar(`¿Pasar tu progreso a la cuenta "${nombre}"?`, "Es el que ya tenés en este dispositivo.", { ok: "Pasarlo", cancelar: "Empezar de cero" })) { datos = db; localStorage.setItem(`${CLAVE}:migrado`, "1"); }
   if (!datos) { datos = dbVacia(); datos.usuarios[0].nombre = nombre; }
   if (!datos.usuarios[0].nombre) datos.usuarios[0].nombre = nombre;
   if (T.corriendo) pausarTimer();
@@ -225,7 +225,7 @@ async function cmCargar() {
 }
 async function cmBaja(id, baja) {
   const c = (CM.lista || []).find(x => x.id === id) || ADMIN.datos.bajas.find(b => b.id === id); if (!c || id === ID_MAESTRA) return;
-  if (baja && !confirm(`¿Dar de baja a ${c.nombre}? No va a poder entrar hasta que la readmitas. Su progreso queda guardado.`)) return;
+  if (baja && !await confirmar(`¿Dar de baja a ${c.nombre}?`, "No va a poder entrar hasta que la readmitas. Su progreso queda guardado.", { ok: "Dar de baja", peligro: true })) return;
   try {
     const a = await adminLeer(true);
     const bajas = baja ? [...a.bajas.filter(b => b.id !== id), { id, nombre: c.nombre, fecha: new Date().toISOString() }] : a.bajas.filter(b => b.id !== id);
@@ -235,7 +235,7 @@ async function cmBaja(id, baja) {
 }
 async function cmBorrar(id) {
   const b = ADMIN.datos?.bajas.find(x => x.id === id); if (!b || id === ID_MAESTRA) return;
-  if (!confirm(`¿Borrar para siempre el progreso de ${b.nombre}? No se puede deshacer. El nombre queda libre para crear una cuenta nueva.`)) return;
+  if (!await confirmar(`¿Borrar para siempre el progreso de ${b.nombre}?`, "No se puede deshacer. El nombre queda libre para crear una cuenta nueva.", { ok: "Borrar para siempre", peligro: true })) return;
   try {
     const r = await fetch(`${baseNube()}/${id}?key=${NUBE.apiKey}`, { method: "DELETE" }); if (!r.ok && r.status !== 404) throw new Error();
     const a = await adminLeer(true); await adminEscribir({ ...a, bajas: a.bajas.filter(x => x.id !== id) });

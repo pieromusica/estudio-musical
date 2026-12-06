@@ -20,7 +20,7 @@ const conSostenidos = () => { const t = P.pieza?.tonalidad; if (!t) return true;
 const LAT = new Proxy([], { get: (_, k) => (conSostenidos() ? LAT_S : LAT_B)[k] });
 const EN = new Proxy([], { get: (_, k) => (conSostenidos() ? EN_S : EN_B)[k] });
 const nombreNota = m => `${LAT[m % 12]}${Math.floor(m / 12) - 1}`;
-const COLOR = { R: "#2b6fe8", L: "#e08a2e" };
+const COLOR = { R: "#2f3f9e", L: "#e08a2e" };
 
 // ---------------- Carga de la librería de partituras (solo cuando hace falta) ----------------
 let osmdLista = null;
@@ -107,7 +107,7 @@ async function dibujarPartitura(contenedor) {
   contenedor.innerHTML = "";
   const osmd = new O.OpenSheetMusicDisplay(contenedor, {
     autoResize: false, backend: "svg", drawTitle: false, drawSubtitle: false, drawComposer: false, drawCredits: false, drawPartNames: false,
-    followCursor: true, cursorsOptions: [{ type: 0, color: "#2b6fe8", alpha: 0.3, follow: true }],
+    followCursor: true, cursorsOptions: [{ type: 0, color: "#2f3f9e", alpha: 0.3, follow: true }],
   });
   await osmd.load(P.fuente);
   osmd.zoom = contenedor.clientWidth < 600 ? 0.6 : 0.9;
@@ -184,7 +184,7 @@ async function abrirArchivo(file) {
     P.tituloArchivo = titulo; P.pos = 0; P.loop = null; P.pasoIdx = 0;
     if (P.pdf && P.panel !== "roll") P.panel = "partitura";
     render();
-  } catch (e) { alert(e.message || e); }
+  } catch (e) { avisar("No pude abrir el archivo", String(e.message || e)); }
 }
 async function cargarEjemplo() {
   pPausa();
@@ -490,7 +490,7 @@ function dibujarRoll() {
   for (const n of P.pieza.notas) {
     const x = (n.t - t0) * px, ww = Math.max(2, n.d * px - 1); if (x > w || x + ww < 0) continue;
     const y = h - (n.midi - lo + 1) * fila; const activa = n.t <= P.pos && n.t + n.d > P.pos;
-    g.globalAlpha = audible(n) ? 1 : 0.35; g.fillStyle = activa ? COLOR[n.mano] : n.mano === "R" ? "#a9c4f5" : "#f2c995";
+    g.globalAlpha = audible(n) ? 1 : 0.35; g.fillStyle = activa ? COLOR[n.mano] : n.mano === "R" ? "#b4bbe3" : "#f2c995";
     g.beginPath(); g.roundRect ? g.roundRect(x, y + 0.5, ww, Math.max(2, fila - 1), 2) : g.rect(x, y, ww, fila - 1); g.fill();
   }
   g.globalAlpha = 1; g.strokeStyle = "#1f2328"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, h); g.stroke();

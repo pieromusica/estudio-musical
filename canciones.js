@@ -460,8 +460,8 @@ function cnEditor(v) {
     else { const n = { id: uid(), titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "pegada" }, ...(CN.borrador?.spotify ? { spotify: CN.borrador.spotify } : {}) }; cnLista().push(n); CN.id = n.id; }
     guardar(); CN.borrador = null; CN.vista = "ver"; render(); window.scrollTo(0, 0);
   };
-  $("#cnBorrar") && ($("#cnBorrar").onclick = () => {
-    if (!confirm(`¿Borrar "${c.titulo || "esta canción"}"?`)) return;
+  $("#cnBorrar") && ($("#cnBorrar").onclick = async () => {
+    if (!await confirmar(`¿Borrar "${c.titulo || "esta canción"}"?`, "", { ok: "Borrar", peligro: true })) return;
     db.canciones = cnLista().filter(x => x.id !== c.id); guardar(); CN.vista = "lista"; CN.borrador = null; render();
   });
 }

@@ -7,6 +7,47 @@ const refPorId = id => REFERENTES.find(r => r.id === id);
 const sinAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const ytBuscar = (r, obra) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${obra.replace(/\s+—.*$/, "")} ${r.cat === "pop" && r.id === "beatles" ? "The Beatles" : r.nombre}`)}`;
 
+// Retratos: se piden a Wikipedia (sólo imágenes libres de Wikimedia Commons) y se guardan en este dispositivo.
+const WIKI = { bach: "Johann Sebastian Bach", mozart: "Wolfgang Amadeus Mozart", beethoven: "Ludwig van Beethoven", schumann: "Robert Schumann", chopin: "Frédéric Chopin", debussy: "Claude Debussy", ravel: "Maurice Ravel", stravinsky: "Igor Stravinsky", schoenberg: "Arnold Schönberg", bartok: "Béla Bartók", ginastera: "Alberto Ginastera", guastavino: "Carlos Guastavino", piazzolla: "Astor Piazzolla", gardel: "Carlos Gardel", yupanqui: "Atahualpa Yupanqui", sosa: "Mercedes Sosa", ramirez: "Ariel Ramírez", spinetta: "Luis Alberto Spinetta", garcia: "Charly García", cerati: "Gustavo Cerati", paez: "Fito Páez", ellington: "Duke Ellington", monk: "Thelonious Monk", davis: "Miles Davis", evans: "Bill Evans", coltrane: "John Coltrane", jobim: "Antônio Carlos Jobim", beatles: "The Beatles", wonder: "Stevie Wonder", eno: "Brian Eno", hendrix: "Jimi Hendrix", pacodelucia: "Paco de Lucía", brouwer: "Leo Brouwer", jamerson: "James Jamerson", pastorius: "Jaco Pastorius", boulanger: "Nadia Boulanger", piston: "Walter Piston", vega: "Carlos Vega (musicólogo)", demaria: "Mauro De María" };
+const WIKI_EN = { vega: "Carlos Vega (musicologist)" };
+const CLAVE_FOTOS = "estudio-musical-fotos";
+const FOTOS = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_FOTOS)) || {}; } catch (e) { return {}; } })();
+let pidiendoFotos = null;
+async function wikiFotos(lang, pares) {
+  if (!pares.length) return;
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=720&titles=${encodeURIComponent(pares.map(p => p[1]).join("|"))}`;
+  const q = (await (await fetch(url)).json()).query || {};
+  const va = {}; [...(q.normalized || []), ...(q.redirects || [])].forEach(x => va[x.from] = x.to);
+  const fin = t => { for (let i = 0; i < 3 && va[t]; i++) t = va[t]; return t; };
+  const por = {}; Object.values(q.pages || {}).forEach(p => { if (p.thumbnail && p.pageimage) por[p.title] = { src: p.thumbnail.source, file: p.pageimage }; });
+  pares.forEach(([id, t]) => { if (por[fin(t)]) FOTOS[id] = por[fin(t)]; });
+}
+function cargarFotos() {
+  if (FOTOS._v === 1 || pidiendoFotos) return pidiendoFotos || Promise.resolve();
+  pidiendoFotos = wikiFotos("es", Object.entries(WIKI))
+    .then(() => wikiFotos("en", Object.keys(WIKI).filter(id => !FOTOS[id]).map(id => [id, WIKI_EN[id] || WIKI[id]])))
+    .then(() => { FOTOS._v = 1; localStorage.setItem(CLAVE_FOTOS, JSON.stringify(FOTOS)); })
+    .catch(() => {}).finally(() => { pidiendoFotos = null; pintarFotos(document); });
+  return pidiendoFotos;
+}
+function pintarFotos(raiz) {
+  raiz.querySelectorAll("[data-foto]").forEach(el => {
+    const f = FOTOS[el.dataset.foto]; if (!f || el.classList.contains("con-foto")) return;
+    if (el.tagName === "FIGURE") { el.querySelector("img").src = f.src; el.querySelector("a").href = `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.file)}`; }
+    else el.style.backgroundImage = `url("${f.src}")`;
+    el.classList.add("con-foto");
+  });
+  if (FOTOS._v !== 1) cargarFotos();
+}
+const refAv = (r, cls = "") => `<span class="rf-av ${cls}" data-foto="${r.id}">${esc(iniciales(r.nombre))}</span>`;
+
+// Tarjeta "Referente del día" para Hoy: retrato grande, nombre y una frase suya.
+function refDelDia(fecha = new Date()) { const d = Math.floor((fecha - new Date(fecha.getFullYear(), 0, 0)) / 864e5); return REFERENTES[(d * 5) % REFERENTES.length]; }
+function refDelDiaHTML() {
+  const r = refDelDia(), f = r.frases.find(x => x.tipo === "cita") || r.frases[0];
+  return `<button class="rf-dia" data-rfdia="${r.id}"><span class="rf-dia-img rf-av" data-foto="${r.id}">${esc(iniciales(r.nombre))}</span><span class="rf-dia-txt"><span class="rf-hoy">Referente del día</span><b>${esc(r.nombre)}</b><small>${esc(r.rol)} · ${esc(r.anios)}</small>${f ? `<q>${esc(f.txt)}</q>` : ""}</span></button>`;
+}
+function enlazarRefDelDia(v) { const b = v.querySelector("[data-rfdia]"); if (!b) return; b.onclick = () => { RF.id = b.dataset.rfdia; RF.sub = "referentes"; irA("referentes"); window.scrollTo(0, 0); }; pintarFotos(v); }
 function irDesdeReferente(ir) {
   if (ir.libro) { L.libro = ir.libro; L.cap = null; L.lector = false; irA("libros"); return; }
   if (ir.acorde) {
@@ -52,21 +93,23 @@ function vistaReferentes(v) {
 }
 function refFilas(lista) {
   if (!lista.length) return `<div class="empty">${ic("referentes", 26)}<b>No encontré a nadie</b><span>Probá con otra palabra o preguntale al asistente.</span></div>`;
-  return lista.map(r => `<button class="rf-fila" data-rf="${r.id}"><span class="rf-av">${esc(iniciales(r.nombre))}</span><span class="grow"><b>${esc(r.nombre)}</b><small>${esc(r.rol)} · ${esc(r.anios)}</small></span>${r.frases.length ? `<span class="rf-n" title="Frases">${ic("comillas", 14)}${r.frases.length}</span>` : ""}${ic("siguiente", 16)}</button>`).join("");
+  return lista.map(r => `<button class="rf-fila" data-rf="${r.id}">${refAv(r)}<span class="grow"><b>${esc(r.nombre)}</b><small>${esc(r.rol)} · ${esc(r.anios)}</small></span>${r.frases.length ? `<span class="rf-n" title="Frases">${ic("comillas", 14)}${r.frases.length}</span>` : ""}${ic("siguiente", 16)}</button>`).join("");
 }
-function enlazarFilas() { document.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { RF.id = b.dataset.rf; render(); window.scrollTo(0, 0); }); }
+function enlazarFilas() { document.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { RF.id = b.dataset.rf; render(); window.scrollTo(0, 0); }); pintarFotos(document); }
 
 function refFicha(v, r) {
   v.innerHTML = `
   <button class="btn ghost sm" id="rfVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}Referentes</button>
-  <div class="rf-cab"><span class="rf-av rf-av-g">${esc(iniciales(r.nombre))}</span><div><h1>${esc(r.nombre)}</h1><p class="lead" style="margin:0">${esc(r.rol)} · ${esc(r.anios)} · ${esc(r.pais)}</p></div></div>
+  <figure class="rf-heroe" data-foto="${r.id}"><img alt="Retrato de ${esc(r.nombre)}"><a class="rf-credito" target="_blank" rel="noopener">Foto: Wikimedia Commons</a></figure>
+  <div class="rf-cab">${refAv(r, "rf-av-g")}<div><h1>${esc(r.nombre)}</h1><p class="lead" style="margin:0">${esc(r.rol)} · ${esc(r.anios)} · ${esc(r.pais)}</p></div></div>
   <div class="rf-bio">${r.bio.map(p => `<p>${esc(p)}</p>`).join("")}</div>
   ${r.estudiar.length ? `<h2>Qué estudiar</h2><div class="rf-est">${r.estudiar.map((e, i) => `<div class="rf-est-i"><span class="rf-num">${i + 1}</span><div class="grow"><b>${esc(e.t)}</b><p>${esc(e.d)}</p>${e.ir ? `<button class="btn sm" data-rfir="${i}">${esc(ETQ_IR(e.ir))}${ic("adelante", 14)}</button>` : ""}</div></div>`).join("")}</div>` : ""}
   ${r.escuchar.length ? `<h2>Para escuchar</h2><div class="rf-esc">${r.escuchar.map(([o, a]) => `<a class="rf-esc-i" href="${ytBuscar(r, o)}" target="_blank" rel="noopener"><span class="rf-play">${ic("play", 14)}</span><span class="grow">${esc(o)}</span><span class="muted small">${esc(a)}</span>${ic("enlace", 14)}</a>`).join("")}</div><p class="small muted">Los enlaces abren una búsqueda en YouTube.</p>` : ""}
   ${r.frases.length ? `<h2>Frases</h2>${r.frases.map(f => refFraseHTML(f)).join("")}` : ""}
-  ${r.rel?.length ? `<h2>Conectado con</h2><div class="rf-rel">${r.rel.map(refPorId).filter(Boolean).map(x => `<button class="rf-chip" data-rf="${x.id}"><span class="rf-av rf-av-s">${esc(iniciales(x.nombre))}</span>${esc(x.nombre)}</button>`).join("")}</div>` : ""}
+  ${r.rel?.length ? `<h2>Conectado con</h2><div class="rf-rel">${r.rel.map(refPorId).filter(Boolean).map(x => `<button class="rf-chip" data-rf="${x.id}">${refAv(x, "rf-av-s")}${esc(x.nombre)}</button>`).join("")}</div>` : ""}
   ${typeof abrirAsistente === "function" ? `<div class="rf-falta" style="margin-top:28px"><span class="muted">${ic("chat", 18)}</span><span class="grow">Investigá más a fondo: el asistente busca en internet y te responde con fuentes.</span><button class="btn sm primary" id="rfInvestigar">Investigar a fondo</button></div>` : ""}`;
   $("#rfVolver").onclick = () => { RF.id = null; render(); };
+  pintarFotos(v);
   v.querySelectorAll("[data-rfir]").forEach(b => b.onclick = () => irDesdeReferente(r.estudiar[+b.dataset.rfir].ir));
   v.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { RF.id = b.dataset.rf; render(); window.scrollTo(0, 0); });
   $("#rfInvestigar") && ($("#rfInvestigar").onclick = () => abrirAsistente(`Investigá a fondo sobre ${r.nombre} (${r.rol}) para alguien que estudia piano y guitarra: su lenguaje musical, recursos concretos para practicar, obras clave para analizar y frases suyas verificadas con fuente.`));

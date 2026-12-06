@@ -157,7 +157,7 @@ function asEnlazarConfig(v) {
   };
   const conf = v.querySelector(".as-conf");
   if (conf.querySelector("[data-pill='modelo']")) enlazarPills(conf, { modelo: iaModelo() }, () => { const m = conf.querySelector("[data-pill='modelo'] .on").dataset.v; iaGuardarConfig({ ...iaConfig(), modelo: m }); $("#asModDesc").textContent = IA_DESC[m]; });
-  $("#asBorrarClave") && ($("#asBorrarClave").onclick = () => { if (!confirm("¿Borrar la clave de este dispositivo?")) return; const c = iaConfig(); delete c.clave; iaGuardarConfig(c); render(); });
+  $("#asBorrarClave") && ($("#asBorrarClave").onclick = async () => { if (!await confirmar("¿Borrar la clave de este dispositivo?", "", { ok: "Borrar", peligro: true })) return; const c = iaConfig(); delete c.clave; iaGuardarConfig(c); render(); });
   $("#asCerrarConf") && ($("#asCerrarConf").onclick = () => { AS.ajustes = false; render(); });
 }
 const AS_SUGERENCIAS = ["¿Qué es un ii–V–I y cómo lo practico en el piano?", "Armame una rutina de 20 minutos para retomar la guitarra", "¿Cómo se siente la sesquiáltera en una chacarera?", "Explicame el préstamo modal con ejemplos del rock argentino", "¿Qué escalas uso para improvisar sobre un blues en La?"];
@@ -187,7 +187,7 @@ function vistaAsistente(v) {
   ta.onkeydown = ev => { if (ev.key === "Enter" && !ev.shiftKey && !matchMedia("(pointer:coarse)").matches) { ev.preventDefault(); asEnviar(); } };
   $("#asEnviar").onclick = asEnviar;
   $("#asWeb").onchange = ev => iaGuardarConfig({ ...iaConfig(), web: ev.target.checked });
-  $("#asNueva") && ($("#asNueva").onclick = () => { if (!confirm("¿Empezar una conversación nueva? La actual se borra.")) return; AS.hist = []; AS.msgs = []; asGuardarHist(); render(); });
+  $("#asNueva") && ($("#asNueva").onclick = async () => { if (!await confirmar("¿Empezar una conversación nueva?", "La actual se borra.", { ok: "Empezar de nuevo" })) return; AS.hist = []; AS.msgs = []; asGuardarHist(); render(); });
   v.querySelectorAll(".as-sug").forEach(b => b.onclick = () => { ta.value = b.textContent; asEnviar(); });
   if (hist.length || AS.cargando) requestAnimationFrame(() => { const c = $("#asChat"); c?.lastElementChild?.scrollIntoView({ block: "end" }); });
   if (ta.value) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }

@@ -52,6 +52,28 @@ function toast(t) {
   document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
 }
 
+// Ventana propia en lugar de confirm/prompt/alert del navegador (ver DESIGN.md, "Ventanas").
+// Devuelve true/false, o la lista de valores de `campos` (null si se cancela).
+function dialogo({ titulo, texto = "", ok = "Aceptar", cancelar = "Cancelar", peligro = false, campos = null }) {
+  return new Promise(res => {
+    const d = document.createElement("dialog"); d.className = "dlg";
+    const campo = (c, i) => `<label for="dlg${i}">${esc(c.label)}</label>` + (c.opciones
+      ? `<select id="dlg${i}">${c.opciones.map(([v, t]) => `<option value="${esc(v)}" ${v === c.valor ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`
+      : `<input id="dlg${i}" type="${c.tipo || "text"}" value="${esc(c.valor ?? "")}" ${c.tipo === "number" ? 'inputmode="numeric" min="1"' : ""} autocomplete="off">`);
+    d.innerHTML = `<form method="dialog"><h3>${esc(titulo)}</h3>${texto ? `<p>${esc(texto).replace(/\n/g, "<br>")}</p>` : ""}${(campos || []).map(campo).join("")}
+      <div class="dlg-acc"><button class="btn ${peligro ? "peligro" : "primary"}" value="si">${esc(ok)}</button>${cancelar ? `<button class="btn" value="no">${esc(cancelar)}</button>` : ""}</div></form>`;
+    document.body.appendChild(d);
+    d.addEventListener("close", () => {
+      const si = d.returnValue === "si", vals = campos ? campos.map((_, i) => d.querySelector(`#dlg${i}`).value) : null;
+      d.classList.add("saliendo"); setTimeout(() => d.remove(), 160); res(campos ? (si ? vals : null) : si);
+    });
+    d.addEventListener("click", e => { if (e.target === d) d.close("no"); });
+    d.showModal(); (d.querySelector("input,select") || d.querySelector(".btn")).focus();
+  });
+}
+const confirmar = (titulo, texto = "", o = {}) => dialogo({ titulo, texto, ...o });
+const avisar = (titulo, texto = "") => dialogo({ titulo, texto, ok: "Entendido", cancelar: null });
+
 // ---------------- Racha ----------------
 function minutosPorDia() {
   const m = {}; misSesiones().forEach(s => m[s.fecha] = (m[s.fecha] || 0) + s.minutos); return m;
@@ -275,6 +297,7 @@ function vistaHoy(v) {
 
   <div class="sec-head" data-sec="mas">${ic("chevron")}Más para hoy</div>
   <div class="list">${masParaHoy()}</div>
+  ${typeof refDelDiaHTML === "function" ? refDelDiaHTML() : ""}
 
   <div class="sec-head">${ic("chevron")}Tareas <span class="n">${tareas.length}</span></div>
   <div class="list">
@@ -297,6 +320,7 @@ function vistaHoy(v) {
 
   <div class="row" style="margin-top:20px"><span class="grow muted small">¿Practicaste fuera de la rutina?</span><button class="btn sm" id="hLibre">${ic("mas", 16)}Registrar práctica libre</button></div>
   `;
+  if (typeof enlazarRefDelDia === "function") enlazarRefDelDia(v);
   document.querySelectorAll("[data-sec]").forEach(h => h.onclick = () => { h.classList.toggle("cerrado"); let n = h.nextElementSibling; while (n && !n.classList.contains("sec-head") && n.tagName !== "H2") { n.style.display = h.classList.contains("cerrado") ? "none" : ""; n = n.nextElementSibling; } });
   document.querySelectorAll("[data-hoy]").forEach(x => x.onclick = () => {
     const [k, a, b] = x.dataset.hoy.split("|");
@@ -328,10 +352,10 @@ function vistaHoy(v) {
     db.tareas.push({ id: uid(), asignadaA: db.usuarioActual, asignadaPor: null, titulo, area: $("#tArea").value || null, descripcion: "", vence: $("#tVence").value || null, estado: "pendiente", creada: new Date().toISOString() });
     guardar(); render();
   }
-  $("#hLibre").onclick = () => {
-    const m = +prompt("¿Cuántos minutos?", "20"); if (!m) return;
-    const a = prompt("¿Qué área? (tecnica, teoria, oido, armonia, composicion) — o dejalo vacío", "") || null;
-    const n = prompt("Nota corta (opcional)", "") || "";
+  $("#hLibre").onclick = async () => {
+    const r = await dialogo({ titulo: "Registrar práctica libre", ok: "Registrar", campos: [{ label: "Minutos", tipo: "number", valor: "20" }, { label: "Área", opciones: [["", "Sin área"], ...AREAS.map(x => [x.id, x.nombre])], valor: "" }, { label: "Nota corta (opcional)", valor: "" }] });
+    if (!r) return; const m = +r[0]; if (!m) return;
+    const a = r[1] || null, n = r[2] || "";
     db.sesiones.push({ id: uid(), usuarioId: db.usuarioActual, fecha: hoyISO(), minutos: m, bloques: a && area(a) ? [{ area: a, nivel: miProgreso()[a].nivel, titulo: "Práctica libre", minutos: m, completado: true }] : [], notas: n, animo: null, tipo: "libre" });
     if (a && area(a)) sumarPunto(a);
     guardar(); render();
@@ -350,9 +374,9 @@ function masParaHoy() {
   <button class="lrow lrow-btn area-${cap.area}" data-hoy="libro|${libro.id}|${cap.id}"><span class="hoy-ic">${ic("libros", 16)}</span><span class="t">${ult ? "Seguir leyendo" : "Empezar a leer"}: ${esc(cap.t)} <span class="mini muted">· ${esc(libro.titulo)}</span></span><span class="tag"><span class="dot"></span>${area(cap.area).nombre}</span><span class="num">15 min</span></button>
   <button class="lrow lrow-btn area-armonia" data-hoy="acorde|${rz}|${tp}"><span class="hoy-ic">${ic("acordes", 16)}</span><span class="t">Acorde del día: ${nombreAc(rz, tp)} <span class="mini muted">· tocalo en 3 posiciones</span></span><span class="tag"><span class="dot"></span>Armonía</span><span class="num">5 min</span></button>`;
 }
-function rehacerRutina() {
+async function rehacerRutina() {
   const r = db.rutinaHoy; const empezada = r && r.bloques.some(b => b.completado || b.restante !== null);
-  if (empezada && !confirm("Ya empezaste la rutina de hoy. ¿Rehacerla con el cambio? Lo practicado queda registrado.")) { render(); return; }
+  if (empezada && !await confirmar("¿Rehacer la rutina de hoy?", "Ya la empezaste. Lo practicado queda registrado.", { ok: "Rehacer" })) { render(); return; }
   pausarTimer(); db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar(); render();
 }
 
@@ -383,14 +407,14 @@ function vistaNiveles(v) {
       </div></div>`;
   }).join("")}
   </div>`;
-  document.querySelectorAll("[data-subir]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-subir]").forEach(b => b.onclick = async () => {
     const id = b.dataset.subir; const pr = p[id];
-    if (!confirm(`Antes de subir: ¿cumplís estos objetivos?\n\n• ${PLAN[id][pr.nivel].objetivos.join("\n• ")}`)) return;
+    if (!await confirmar("Antes de subir: ¿cumplís estos objetivos?", `• ${PLAN[id][pr.nivel].objetivos.join("\n• ")}`, { ok: "Sí, subir de nivel" })) return;
     pr.nivel++; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO() });
     db.rutinaHoy = null; guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel}`); render();
   });
-  document.querySelectorAll("[data-bajar]").forEach(b => b.onclick = () => {
-    const pr = p[b.dataset.bajar]; if (!confirm("¿Bajar un nivel en esta área? Está bien hacerlo si te quedó grande.")) return;
+  document.querySelectorAll("[data-bajar]").forEach(b => b.onclick = async () => {
+    const pr = p[b.dataset.bajar]; if (!await confirmar("¿Bajar un nivel en esta área?", "Está bien hacerlo si te quedó grande.", { ok: "Bajar" })) return;
     pr.nivel--; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO(), bajada: true }); db.rutinaHoy = null; guardar(); render();
   });
 }
@@ -536,7 +560,7 @@ function vistaEditor(v) {
   ["#eTitulo", "#eTon", "#eTempo", "#eCompas", "#eAcordes", "#eNotas"].forEach(s => $(s).oninput = save);
   $("#eEstado").onchange = save;
   $("#eVolver").onclick = () => { editando = null; render(); };
-  $("#eBorrar").onclick = () => { if (confirm("¿Borrar este boceto?")) { db.bocetos = db.bocetos.filter(x => x.id !== b.id); editando = null; guardar(); render(); } };
+  $("#eBorrar").onclick = async () => { if (await confirmar("¿Borrar este boceto?", "", { ok: "Borrar", peligro: true })) { db.bocetos = db.bocetos.filter(x => x.id !== b.id); editando = null; guardar(); render(); } };
   $("#ePlay").onclick = () => {
     const { acordes, malos } = leerProgresion(b.acordes);
     $("#eErr").textContent = malos.length ? `No entendí: ${malos.join(", ")}` : "";
@@ -626,10 +650,10 @@ function vistaRegistro(v) {
   };
   $("#rImport").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (!d.schema) throw 0; if (!confirm("Esto reemplaza los datos de este dispositivo por los del archivo. ¿Seguir?")) return; db = d; guardar(); toast("Datos importados"); render(); }
-    catch { alert("Ese archivo no parece una copia de esta app."); }
+    try { const d = JSON.parse(await f.text()); if (!d.schema) throw 0; if (!await confirmar("¿Importar esta copia?", "Reemplaza los datos de este dispositivo por los del archivo.", { ok: "Importar" })) return; db = d; guardar(); toast("Datos importados"); render(); }
+    catch { avisar("No pude importarlo", "Ese archivo no parece una copia de esta app."); }
   };
-  $("#rReset").onclick = () => { if (confirm("¿Borrar todo y empezar de cero? Exportá una copia antes si querés guardarla.")) { db = dbVacia(); yo().nombre = cuentaActiva()?.nombre || ""; guardar(); render(); } };
+  $("#rReset").onclick = async () => { if (await confirmar("¿Borrar todo y empezar de cero?", "Exportá una copia antes si querés guardarla.", { ok: "Borrar todo", peligro: true })) { db = dbVacia(); yo().nombre = cuentaActiva()?.nombre || ""; guardar(); render(); } };
 }
 
 // ---------------- Arranque ----------------
@@ -637,7 +661,7 @@ document.querySelectorAll("[data-ic]").forEach(el => el.outerHTML = ic(el.datase
 $("#logo").innerHTML = ic("logo", 17);
 { const f = new Date().toLocaleDateString("es-AR", innerWidth < 600 ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
 $("#asisBtn").onclick = () => abrirAsistente();
-$("#cuentaBtn").onclick = () => confirm("¿Cambiar de cuenta? Tu progreso queda guardado.") && salirDeCuenta();
+$("#cuentaBtn").onclick = async () => await confirmar("¿Cambiar de cuenta?", "Tu progreso queda guardado.", { ok: "Cambiar" }) && salirDeCuenta();
 pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); render(); reconectarMIDI(); bajarCuenta();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

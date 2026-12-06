@@ -224,7 +224,7 @@ function svgPianoAc(notas, raiz, grDe, desde = 48, hasta = 83, interactivo = fal
     const lbl = on ? (grDe ? grTxt(grDe.get(pc) || "") : R_LAT[pc].replace("♭", "b").replace("♯", "#")) : "";
     const dato = interactivo ? `data-k="${m}"` : "";
     if (!negra(m)) {
-      bl += `<rect ${dato} x="${x}" y="0" width="${W}" height="${H}" rx="4" fill="${on ? "#eaf1fd" : "#fff"}" stroke="#d6d6d2"/>`;
+      bl += `<rect ${dato} x="${x}" y="0" width="${W}" height="${H}" rx="4" fill="${on ? "#eceef8" : "#fff"}" stroke="#d6d6d2"/>`;
       if (on) pts += `<circle cx="${x + W / 2}" cy="${H - 18}" r="11" fill="${esR ? "var(--accent)" : "#1f2328"}" pointer-events="none"/><text x="${x + W / 2}" y="${H - 14}" font-size="${lbl.length > 2 ? 8.5 : 10.5}" font-weight="600" text-anchor="middle" fill="#fff" pointer-events="none">${lbl}</text>`;
       else if (pc === 0) bl += `<text x="${x + W / 2}" y="${H - 10}" font-size="9.5" text-anchor="middle" fill="#a3a7ae" pointer-events="none">Do${m / 12 - 1}</text>`;
       x += W;
