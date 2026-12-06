@@ -1,15 +1,55 @@
 // Audio generado en el navegador (Web Audio API). Sin archivos de sonido.
 const Sonido = (() => {
-  let ctx = null, master = null;
+  let ctx = null, master = null, vivo = null, volVivo = 1;
+  // Baja latencia (por defecto): pide el búfer más chico que acepte la placa de audio
+  const bajaLatencia = () => typeof AUD === "undefined" || AUD.bajaLatencia !== false;
   function ac() {
     if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      try { ctx = bajaLatencia() ? new AC({ latencyHint: 0, renderSizeHint: 64 }) : new AC({ latencyHint: "interactive" }); } catch (e) { ctx = new AC(); }
       master = ctx.createGain(); master.gain.value = 0.5;
       const comp = ctx.createDynamicsCompressor();
       master.connect(comp); comp.connect(ctx.destination);
+      // Notas tocadas en vivo: sin compresor (respeta la dinámica), sólo un limitador contra la saturación
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;
+      vivo = ctx.createGain(); vivo.gain.value = 0.55 * volVivo; vivo.connect(lim); lim.connect(ctx.destination);
     }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;
+  }
+  function setVolVivo(v) { volVivo = v; if (vivo) vivo.gain.setTargetAtTime(0.55 * v, ctx.currentTime, 0.02); }
+  // Cierra el contexto para volver a crearlo con otra latencia
+  async function reiniciar() {
+    callar(); metroStop(); const viejo = ctx; ctx = null; master = null; vivo = null;
+    if (viejo) try { await viejo.close(); } catch (e) {}
+  }
+  // Tiempo de audio (contextTime) que se estaba escuchando en el instante performance.now() = ms
+  function tiempoEn(ms) {
+    const c = ac();
+    if (c.getOutputTimestamp) { const ts = c.getOutputTimestamp(); if (ts.contextTime) return ts.contextTime + (ms - ts.performanceTime) / 1000; }
+    return c.currentTime - (performance.now() - ms) / 1000;
+  }
+  const latenciaSalida = () => ctx ? Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000) : null;
+
+  // Audio del instrumento (USB o entrada de línea) directo a la salida, sin procesar
+  let mon = null;
+  async function monitor(deviceId, vol = 1) {
+    monitorOff();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined,
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0, channelCount: { ideal: 2 } } });
+    const c = ac(); const src = c.createMediaStreamSource(stream); const g = c.createGain(); g.gain.value = vol;
+    const an = c.createAnalyser(); an.fftSize = 512;
+    src.connect(g); g.connect(c.destination); src.connect(an);
+    const tr = stream.getAudioTracks()[0];
+    mon = { stream, src, g, an, nombre: tr?.label || "", id: tr?.getSettings?.().deviceId || deviceId || "" };
+    return mon;
+  }
+  function monitorOff() { if (!mon) return; mon.stream.getTracks().forEach(t => t.stop()); try { mon.src.disconnect(); mon.g.disconnect(); } catch (e) {} mon = null; }
+  function monitorVol(v) { if (mon) mon.g.gain.setTargetAtTime(v, ac().currentTime, 0.02); }
+  function monitorNivel() {
+    if (!mon) return 0; const a = new Float32Array(mon.an.fftSize); mon.an.getFloatTimeDomainData(a);
+    let p = 0; for (const x of a) p = Math.max(p, Math.abs(x)); return p;
   }
   const freq = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -158,8 +198,8 @@ const Sonido = (() => {
     const o1 = c.createOscillator(); o1.type = "triangle"; o1.frequency.value = freq(midi);
     const o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = freq(midi) * 2;
     const g2 = c.createGain(); g2.gain.value = 0.22;
-    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(master);
-    const pico = 0.08 + 0.3 * vel;
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(vivo);
+    const pico = 0.04 + 0.42 * vel * vel; // curva de velocidad: el toque suave suena suave
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pico, t + 0.008);
     g.gain.exponentialRampToValueAtTime(pico * 0.45, t + 0.35); g.gain.exponentialRampToValueAtTime(pico * 0.12, t + 4);
     o1.start(t); o2.start(t);
@@ -171,7 +211,8 @@ const Sonido = (() => {
     h.o1.stop(t + 0.6); h.o2.stop(t + 0.6);
   }
 
-  return { ac, nota, notaOn, notaOff, tocar, campana, click, golpe, bus, nuevoBus, callar, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
+  return { ac, reiniciar, tiempoEn, latenciaSalida, setVolVivo, monitor, monitorOff, monitorVol, monitorNivel, get monitorActivo() { return mon; },
+    nota, notaOn, notaOff, tocar, campana, click, golpe, bus, nuevoBus, callar, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
     NOMBRES, LATINO, INTERVALOS, NOMBRE_INTERVALO, ACORDES, NOMBRE_ACORDE, ESCALAS, NOMBRE_ESCALA, GRADOS,
     parseAcorde, midisDeAcorde, tocarProgresion, voicing };
 })();

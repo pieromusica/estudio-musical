@@ -162,6 +162,14 @@ main.wide{max-width:1040px}
 
 /* ---------- MIDI y Cascada ---------- */
 .midi-chip{font-size:13px;gap:8px}
+.son-panel{margin:12px 0 0;padding:4px 18px}
+.son-fila{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.son-fila:last-of-type{border-bottom:0}
+.son-panel>.small.muted:last-child{padding:0 0 12px}
+.son-campo{display:flex;flex-direction:column;gap:4px;margin:0;min-width:220px}
+.son-lat>.grow{flex:1 1 260px}
+.son-nivel{width:120px;height:6px;background:var(--soft2);border-radius:99px;overflow:hidden}
+.son-nivel>i{display:block;height:100%;width:0;background:var(--ok);border-radius:99px}
 .midi-dot{width:8px;height:8px;border-radius:50%;background:#c4c6cc;display:inline-block}
 .midi-dot.conectado{background:var(--ok);box-shadow:0 0 0 3px #d6f0e3}
 .midi-dot.pidiendo{background:var(--arm)}

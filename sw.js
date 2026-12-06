@@ -1,5 +1,5 @@
 // Service worker: guarda la app para que funcione sin conexión.
-const CACHE = "estudio-musical-v10";
+const CACHE = "estudio-musical-v11";
 const ARCHIVOS = ["./", "index.html", "styles.css", "content.js", "audio.js", "app.js", "icons.js", "entrada.js", "partituras.js", "cascada.js", "libros-datos.js", "libros.js", "ritmo.js", "acordes.js", "canciones.js", "referentes-datos.js", "referentes.js", "asistente.js", "spotify.js", "cuentas.js", "lib/opensheetmusicdisplay.min.js", "ejemplos/estudio-en-do.musicxml", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(u => new Request(u, { cache: "no-cache" }))))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

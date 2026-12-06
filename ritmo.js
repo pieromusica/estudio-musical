@@ -236,10 +236,11 @@ function pararRitmo() {
   $("#rtPad")?.classList.remove("activo"); const tx = $("#rtPadTxt"); if (tx) tx.textContent = "Tocá acá, la barra espaciadora o cualquier tecla de tu teclado MIDI";
   actualizarBotonesRitmo();
 }
-function toque() {
-  if (RT.calib) return toqueCalib();
+function toque(ts) { // ts: momento exacto de la tecla MIDI (performance.now)
+  if (RT.calib) return toqueCalib(ts);
   if (RT.modo !== "tocar") return;
-  const R = estRitmo(); const t = tiempoAudioAhora() - (Sonido.ac().outputLatency || 0) - R.latencia / 1000;
+  const R = estRitmo(); const t = ts !== undefined ? Sonido.tiempoEn(ts) - (Sonido.ac().outputLatency || 0) - latenciaMidi() / 1000
+    : tiempoAudioAhora() - (Sonido.ac().outputLatency || 0) - R.latencia / 1000;
   RT.toques.push(t);
   const pad = $("#rtPad"); pad?.classList.remove("golpe"); void pad?.offsetWidth; pad?.classList.add("golpe");
   if (R.guia === false) Sonido.golpe(Sonido.ac().currentTime, 0.08, null, 0.25, true);
@@ -297,21 +298,22 @@ document.addEventListener("keydown", ev => {
   if (!RT.modo && !RT.calib) return;
   if (ev.key === " " || /^[a-zñ0-9]$/i.test(ev.key) || ev.key === "Enter") { ev.preventDefault(); toque(); }
 });
-if (typeof MIDI_IN !== "undefined") MIDI_IN.oyentes.add((tipo) => { if (tipo === "on" && tab === "ritmo") toque(); });
+if (typeof MIDI_IN !== "undefined") MIDI_IN.oyentes.add((tipo, m, v, ts) => { if (tipo === "on" && tab === "ritmo") toque(ts); });
 
 // ---------------- Calibración de latencia ----------------
 function calibrar() {
   const c = Sonido.ac(); const spb = 0.6; const t0 = c.currentTime + 1.2; const bus = Sonido.nuevoBus();
   for (let i = 0; i < 12; i++) Sonido.click(t0 + i * spb, i < 4, bus.out, 0.3);
-  RT.calib = { t0, spb, toques: [] };
+  RT.calib = { t0, spb, toques: [], midi: 0 };
   const tx = $("#rtPadTxt"); if (tx) tx.textContent = "Calibrando: escuchá 4 clics fuertes y tocá junto con los 8 siguientes";
   $("#rtPad")?.classList.add("activo");
   setTimeout(() => {
-    const ts = RT.calib.toques; RT.calib = null; $("#rtPad")?.classList.remove("activo");
-    const d = ts.map(t => { const k = Math.round((t - t0) / spb); return k >= 4 && k < 12 ? t - (t0 + k * spb) : null; }).filter(x => x !== null && Math.abs(x) < 0.25);
-    if (d.length < 5) { toast("No llegué a medir: probá de nuevo tocando junto con cada clic"); return render(); }
-    d.sort((a, b) => a - b); const med = d[Math.floor(d.length / 2)];
-    estRitmo().latencia = Math.round(med * 1000); guardar(); toast(`Listo: corrección de ${estRitmo().latencia} ms`); render();
+    const { toques, midi } = RT.calib; RT.calib = null; $("#rtPad")?.classList.remove("activo");
+    const med = medirDesfase(toques, t0, spb);
+    if (med === null) { toast("No llegué a medir: probá de nuevo tocando junto con cada clic"); return render(); }
+    estRitmo().latencia = Math.round(med * 1000);
+    if (midi > toques.length / 2) { AUD.latenciaMidi = estRitmo().latencia; guardarAud(); } // calibró con el teclado MIDI
+    guardar(); toast(`Listo: corrección de ${estRitmo().latencia} ms`); render();
   }, (1.2 + 12 * spb + 0.6) * 1000);
 }
-function toqueCalib() { RT.calib.toques.push(tiempoAudioAhora() - (Sonido.ac().outputLatency || 0)); const pad = $("#rtPad"); pad?.classList.remove("golpe"); void pad?.offsetWidth; pad?.classList.add("golpe"); }
+function toqueCalib(ts) { if (ts !== undefined) RT.calib.midi++; RT.calib.toques.push((ts !== undefined ? Sonido.tiempoEn(ts) : tiempoAudioAhora()) - (Sonido.ac().outputLatency || 0)); const pad = $("#rtPad"); pad?.classList.remove("golpe"); void pad?.offsetWidth; pad?.classList.add("golpe"); }

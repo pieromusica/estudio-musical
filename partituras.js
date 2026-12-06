@@ -511,10 +511,11 @@ async function vistaPartituras(v) {
     <button class="btn" id="pEj">${ic("bocetos")}Probar con un ejemplo</button>
     <span class="grow"></span>
     <button class="btn midi-chip" id="midiChip"></button>
+    <button class="btn ${SON.panel ? "primary" : ""}" id="sonBtn" title="Qué suena en la compu, volumen y delay">${ic("parlante", 16)}Sonido</button>
   </div>
+  <div id="sonBox">${sonidoTecladoHTML()}</div>
   <div class="row small muted" style="margin-top:8px;gap:16px">
     <span class="grow">.mid · .musicxml · .mxl (MuseScore, Sibelius, Finale, Dorico, Guitar Pro, tu DAW) · .pdf para leer</span>
-    <label class="row" style="margin:0;gap:6px"><input type="checkbox" id="midiSon" ${db.ajustes.midiSonido !== false ? "checked" : ""} style="width:auto">Sonido de la app al tocar</label>
     <label class="row" style="margin:0;gap:6px" title="A W S E D F T G Y H U J K tocan una octava. Z y X cambian de octava."><input type="checkbox" id="midiPC" ${db.ajustes.tecladoPC ? "checked" : ""} style="width:auto">Usar el teclado de la compu</label>
   </div>
   ${P.pdf ? vistaPDF() : ""}
@@ -570,7 +571,9 @@ async function vistaPartituras(v) {
 
   $("#pFile").onchange = e => e.target.files[0] && abrirArchivo(e.target.files[0]);
   $("#midiChip").onclick = () => MIDI_IN.estado === "conectado" ? toast(`Conectado: ${MIDI_IN.nombre}`) : conectarMIDI();
-  $("#midiSon").onchange = e => { db.ajustes.midiSonido = e.target.checked; guardar(); };
+  const pintarSonido = () => { $("#sonBox").innerHTML = sonidoTecladoHTML(); $("#sonBtn").classList.toggle("primary", SON.panel); enlazarSonidoTeclado(pintarSonido); };
+  $("#sonBtn").onclick = async () => { SON.panel = !SON.panel; if (SON.panel) await listarEntradas(); pintarSonido(); };
+  enlazarSonidoTeclado(pintarSonido);
   $("#midiPC").onchange = e => { db.ajustes.tecladoPC = e.target.checked; guardar(); if (e.target.checked) toast("A W S E D F T G Y H U J K = Do a Do · Z/X cambian de octava"); };
   avisarMIDI();
   if (!P.fuente && !pz && !P.pdf) { $("#pCascFull").onclick = pantallaCompletaCascada; iniciarCascada(); }
