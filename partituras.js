@@ -523,6 +523,7 @@ async function vistaPartituras(v) {
   <div class="row" style="margin-top:24px">
     <div class="grow"><h2 style="margin:0" id="pTitulo">${esc(pz?.titulo || P.tituloArchivo || "")}</h2>
       <div class="small muted" id="pMeta">${pz ? metaPieza(pz) : "Leyendo partitura…"}</div></div>
+    <button class="btn sm ghost" id="pCerrarPieza" title="Cerrar y volver a los ejercicios">${ic("x", 14)}Cerrar</button>
   </div>
   <div class="row" style="margin-top:12px;gap:22px">
     <div class="seg" id="pEsc">${[["ambas", "Ambas manos"], ["derecha", "Solo derecha"], ["izquierda", "Solo izquierda"]].map(([k, l]) => `<button data-esc="${k}" class="${P.escuchar === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -546,20 +547,23 @@ async function vistaPartituras(v) {
       <label class="row small" style="margin:0;gap:6px;color:var(--text)"><input type="checkbox" id="pEspera" ${P.espera ? "checked" : ""} style="width:auto">Modo práctica: esperar a que toque</label>
       <div class="seg">${[["derecha", "Toco la derecha"], ["izquierda", "La izquierda"], ["ambas", "Las dos"]].map(([k, l]) => `<button data-yo="${k}" class="${P.yoToco === k ? "on" : ""}">${l}</button>`).join("")}</div>
       <span class="small muted" id="pScoreTxt">${P.espera ? `Aciertos ${P.aciertos} · Errores ${P.errores}` : ""}</span>
+      ${typeof cxGrabar === "function" ? `<span class="grow"></span><button class="btn sm cx-rec" id="cxGrabar"></button>` : ""}
     </div>
     <div class="p-info" id="pInfo"></div>
     <div class="p-inst" id="pInst"></div>
   </div>
   <div class="seg" style="margin-top:20px">${[...(P.fuente ? [["partitura", "Partitura"]] : []), ["cascada", "Cascada"], ["roll", "Piano roll"], ...(P.pdf ? [["pdf", "PDF original"]] : [])].map(([k, l]) => `<button data-panel="${k}" class="${P.panel === k ? "on" : ""}">${l}</button>`).join("")}</div>
-  <div id="pCascBox" class="p-casc" style="${P.panel === "cascada" ? "" : "display:none"}"><canvas id="pCasc"></canvas><button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
+  <div id="pCascBox" class="p-casc" style="${P.panel === "cascada" ? "" : "display:none"}"><canvas id="pCasc"></canvas>${typeof cxEstiloHTML === "function" ? cxEstiloHTML() : ""}<button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
   <div id="pScore" class="p-score" style="${P.panel === "partitura" && P.fuente ? "" : "display:none"}"><div class="muted small" style="padding:20px">Cargando partitura…</div></div>
   <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" ? "" : "display:none"}"></canvas>
   ${pz?.nota ? `<p class="small muted">${esc(pz.nota)}</p>` : ""}
+  ${typeof cxInformeHTML === "function" ? cxInformeHTML() : ""}
   ` : P.pdf ? "" : `
   ${typeof bibSeccionHTML === "function" ? bibSeccionHTML("partitura") : ""}
   <h2>Tocar libre</h2>
   <p class="small muted" style="margin-top:-4px">Conectá tu teclado y tocá: cada nota sube como un cristal y suelta chispas.</p>
-  <div id="pCascBox" class="p-casc"><canvas id="pCasc"></canvas><button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
+  <div id="pCascBox" class="p-casc"><canvas id="pCasc"></canvas>${typeof cxEstiloHTML === "function" ? cxEstiloHTML() : ""}<button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
+  ${typeof cxEjerciciosHTML === "function" ? cxEjerciciosHTML() : ""}
   <div class="card soft" style="margin-top:20px">
     <h3>¿De dónde saco partituras?</h3>
     <ul class="tight small">
@@ -581,6 +585,8 @@ async function vistaPartituras(v) {
   $("#pEj").onclick = cargarEjemplo;
   if (typeof bibEnlazar === "function") bibEnlazar("partitura");
   if (P.pdf) enlazarPDF();
+  if (typeof cxEnlazar === "function") cxEnlazar();
+  $("#pCerrarPieza") && ($("#pCerrarPieza").onclick = () => { pPausa(); if (typeof CX !== "undefined") { CX.informe = null; if (CX.grabando) cxTerminar(); } P.pieza = null; P.fuente = null; P.osmd = null; P.tituloArchivo = ""; P.loop = null; render(); });
   if ((!P.fuente && !pz) || (P.pdf && P.panel === "pdf")) return;
 
   if (P.fuente) {
@@ -642,7 +648,8 @@ function actualizarPractica() { const sc = document.getElementById("pScoreTxt");
 function pantallaCompletaCascada() { const el = $("#pCascBox"); if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.(); }
 function metaPieza(p) {
   const t = p.tonalidad; const ton = `${LAT[t.pc]} ${t.menor ? "menor" : "mayor"}`;
-  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto" }[p.tipo]} · ${p.compases.length - p.off} compases${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
+  const nc = p.compases.length - p.off;
+  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto", ejercicio: "Ejercicio" }[p.tipo] || "Pieza"} · ${nc} ${nc === 1 ? "compás" : "compases"}${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
 }
 function enlazarReproductor() {
   $("#pPlay").onclick = () => P.tocando ? pPausa() : pPlay();

@@ -32,9 +32,24 @@ function iniciarCascada() {
 }
 
 function rgba(c, a) { return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+// Estilos (se eligen en Partituras): cristal, neón, aurora o simple
+const casEst = () => typeof casEstilo === "function" ? casEstilo() : "cristal";
+const CAS_NEON = new Map([[CAS_COLOR.R, [70, 200, 255]], [CAS_COLOR.L, [255, 90, 200]], [CAS_COLOR.YO, [120, 255, 170]], [CAS_COLOR.MAL, [255, 70, 70]]]);
 function gema(g, x, y, w, h, color, alpha, brillo) {
   if (h < 3) h = 3;
-  const r = Math.min(6, w / 3, h / 2);
+  const r = Math.min(6, w / 3, h / 2), est = casEst();
+  if (est === "simple") { g.save(); g.fillStyle = rgba(color, 0.92 * alpha); g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.restore(); return; }
+  if (est === "neon") {
+    const c = CAS_NEON.get(color) || color; g.save();
+    g.shadowColor = rgba(c, alpha); g.shadowBlur = brillo * 1.4; g.fillStyle = rgba(c, 0.16 * alpha); g.strokeStyle = rgba(c, alpha); g.lineWidth = 2;
+    g.beginPath(); g.roundRect(x + 1, y + 1, w - 2, h - 2, r); g.fill(); g.stroke();
+    g.shadowBlur = 0; g.fillStyle = rgba([255, 255, 255], 0.9 * alpha); g.fillRect(x + 3, y + h - 3, w - 6, 2); g.restore(); return;
+  }
+  if (est === "aurora") {
+    g.save(); const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, rgba(color, 0)); gr.addColorStop(0.7, rgba(color, 0.55 * alpha)); gr.addColorStop(1, rgba([255, 255, 255], 0.95 * alpha));
+    g.shadowColor = rgba(color, 0.8 * alpha); g.shadowBlur = brillo; g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); g.restore(); return;
+  }
   g.save();
   g.shadowColor = rgba(color, 0.9 * alpha); g.shadowBlur = brillo;
   const gr = g.createLinearGradient(x, y, x + w, y + h);
@@ -48,6 +63,8 @@ function gema(g, x, y, w, h, color, alpha, brillo) {
   g.restore();
 }
 function chispas(x, y, color, n = 14, fuerza = 1) {
+  const est = casEst(); if (est === "simple") return;
+  if (est === "neon") color = CAS_NEON.get(color) || color;
   for (let i = 0; i < n; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = (40 + Math.random() * 160) * fuerza;
     CAS.part.push({ x: x + (Math.random() - 0.5) * 10, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vida: 0, max: 0.6 + Math.random() * 0.9, r: 0.6 + Math.random() * 1.8, color });
@@ -66,9 +83,22 @@ function dibujarCascada(cv) {
   const kh = Math.min(130, Math.max(70, kw * 4.6)), H = h - kh;
 
   // Fondo
-  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#04050a"); bg.addColorStop(1, "#0b0e17");
-  g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  g.strokeStyle = "rgba(255,255,255,0.07)"; g.lineWidth = 1;
+  const est = casEst();
+  if (est === "simple") { g.fillStyle = "#10131b"; g.fillRect(0, 0, w, h); }
+  else if (est === "neon") { g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(70,200,255,0.07)"; g.lineWidth = 1; for (let y = (ahora / 40) % 32; y < H; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }
+  else {
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#04050a"); bg.addColorStop(1, est === "aurora" ? "#071018" : "#0b0e17");
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    if (est === "aurora") { // luces del norte que se mueven despacio
+      const s = ahora / 1000;
+      [[[40, 220, 170], 0.18, 0.13], [[120, 90, 255], 0.55, 0.09], [[60, 160, 255], 0.85, 0.11]].forEach(([c, px, vel], i) => {
+        const cx = w * (px + 0.12 * Math.sin(s * vel * 2 + i)), cy = H * (0.25 + 0.1 * Math.cos(s * vel * 3 + i)), rad = Math.max(w, H) * 0.45;
+        const rg = g.createRadialGradient(cx, cy, 0, cx, cy, rad); rg.addColorStop(0, rgba(c, 0.22)); rg.addColorStop(1, rgba(c, 0));
+        g.fillStyle = rg; g.fillRect(0, 0, w, H);
+      });
+    }
+  }
+  g.strokeStyle = est === "neon" ? "rgba(70,200,255,0.12)" : "rgba(255,255,255,0.07)"; g.lineWidth = 1;
   for (let m = CAS.lo; m <= CAS.hi; m++) if (m % 12 === 0 && geo[m]) { g.beginPath(); g.moveTo(geo[m].x + 0.5, 0); g.lineTo(geo[m].x + 0.5, H); g.stroke(); }
 
   const luces = new Map(); // midi -> color
@@ -86,7 +116,7 @@ function dibujarCascada(cv) {
       const color = CAS_COLOR[n.mano] || CAS_COLOR.R, alpha = audibleCas(n) || mia ? 1 : 0.4;
       const ancho = k.negra ? k.w : kw * 0.86, x = k.negra ? k.x : k.x + kw * 0.07;
       g.save(); g.beginPath(); g.rect(0, 0, w, H); g.clip();
-      gema(g, x, yt, ancho, Math.max(4, yb - yt - 2), color, alpha, n.t <= pos && n.t + n.d > pos ? 28 : 12);
+      gema(g, x, yt, ancho, Math.max(4, yb - yt - 2), color, alpha, (n.t <= pos && n.t + n.d > pos ? 28 : 12) * (0.6 + 0.8 * (n.vel ?? 0.6))); // brillo según la fuerza (dinámica)
       g.restore();
       if (n.t <= pos && n.t + n.d > pos) {
         luces.set(n.midi, color);
