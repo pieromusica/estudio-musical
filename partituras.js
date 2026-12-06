@@ -9,6 +9,7 @@ const P = {
   pieza: null, fuente: null, osmd: null, pasos: [], pasoIdx: 0,
   tocando: false, pos: 0, vel: 1, t0: 0, p0: 0, sig: 0, int: null, raf: null,
   escuchar: "ambas", vista: "piano", panel: "partitura", loop: null, anchor: 3, ultimoSonando: "",
+  espera: false, yoToco: "derecha", req: null, pulsadas: new Set(), esperando: false, aciertos: 0, errores: 0,
 };
 // Ortografía según la tonalidad: sostenidos en tonalidades con sostenidos (y Do), bemoles en las de bemoles
 const LAT_S = ["Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
@@ -169,7 +170,7 @@ async function abrirArchivo(file) {
   const titulo = file.name.replace(/\.[^.]+$/, "");
   try {
     if (ext === "mid" || ext === "midi") {
-      P.fuente = null; P.osmd = null; P.pieza = leerMIDI(await file.arrayBuffer(), titulo); P.panel = "roll";
+      P.fuente = null; P.osmd = null; P.pieza = leerMIDI(await file.arrayBuffer(), titulo); P.panel = "cascada";
     } else if (ext === "mxl") {
       P.fuente = bufferABinario(await file.arrayBuffer()); P.pieza = null; P.panel = "partitura";
     } else if (ext === "musicxml" || ext === "xml") {
@@ -195,7 +196,7 @@ async function cargarEjemplo() {
 function piezaDesdeProgresion(titulo, acordes, bpm, pulsos, tonalidad) {
   const dur = 60 / bpm * pulsos; const notas = [];
   acordes.forEach((a, i) => Sonido.midisDeAcorde(a).forEach((m, k) => notas.push({ t: i * dur, d: dur * 0.95, midi: m, vel: 0.6, mano: k === 0 ? "L" : "R", compas: i + 1 })));
-  P.fuente = null; P.osmd = null; P.panel = "roll"; P.pos = 0; P.loop = null; P.pasoIdx = 0;
+  P.fuente = null; P.osmd = null; P.panel = "cascada"; P.pos = 0; P.loop = null; P.pasoIdx = 0;
   const tA = tonalidad && Sonido.parseAcorde(tonalidad);
   P.pieza = armarPieza({ titulo: titulo || "Boceto", tipo: "boceto", bpm, tonalidad: tA ? { pc: tA.pc, menor: /^m(?!aj)/.test(tA.tipo) } : null, notas, compases: acordes.map((_, i) => i * dur), nota: "Bajo = mano izquierda, acorde = mano derecha." });
 }
@@ -314,13 +315,38 @@ function gradoEn(ac, ton) {
 }
 
 // ---------------- Reproducción ----------------
-const audible = n => P.escuchar === "ambas" || (P.escuchar === "derecha" ? n.mano === "R" : n.mano === "L");
+const audible = n => (!P.espera || !manoMia(n.mano)) && (P.escuchar === "ambas" || (P.escuchar === "derecha" ? n.mano === "R" : n.mano === "L"));
+
+// ---------------- Modo práctica: la app espera a que toques ----------------
+function reqNotas(i) { const t = P.pieza.pasos[i]?.t; if (t === undefined) return []; return P.pieza.notas.filter(n => Math.abs(n.t - t) < 0.011 && manoMia(n.mano)); }
+function siguienteReq(desde) { const ps = P.pieza.pasos; for (let i = 0; i < ps.length; i++) if (ps[i].t >= desde - 0.005 && reqNotas(i).length) return i; return null; }
+function reqCumplido() { if (P.req === null) return true; return reqNotas(P.req).every(n => P.pulsadas.has(n.midi) || MIDI_IN.activas.has(n.midi)); }
+function controlarEspera() {
+  if (!P.espera || P.req === null) return;
+  const t = P.pieza.pasos[P.req].t;
+  if (P.pos + 0.001 < t) return;
+  if (reqCumplido()) {
+    P.pulsadas.clear(); const sig = siguienteReq(t + 0.012);
+    if (P.esperando) { P.esperando = false; P.p0 = t; P.t0 = Sonido.ac().currentTime; P.sig = P.pieza.notas.findIndex(n => n.t >= t - 0.005); if (P.sig < 0) P.sig = P.pieza.notas.length; }
+    P.req = sig;
+  } else { P.esperando = true; P.pos = t; P.p0 = t; P.t0 = Sonido.ac().currentTime; }
+}
+MIDI_IN.oyentes.add((tipo, midi) => {
+  if (!P.pieza) return;
+  if (tipo === "on" && P.espera && P.req !== null) {
+    const ok = reqNotas(P.req).some(n => n.midi === midi);
+    if (ok) { P.pulsadas.add(midi); P.aciertos++; } else { P.errores++; const a = MIDI_IN.activas.get(midi); if (a) a.mal = true; }
+    const sc = document.getElementById("pScoreTxt"); if (sc) sc.textContent = `Aciertos ${P.aciertos} · Errores ${P.errores}`;
+  }
+  if (!P.tocando) { P.ultimoSonando = "x"; dibujarTodo(); } else dibujarInstrumento(sonandoEn(P.pos));
+});
 function posAhora() { return P.tocando ? P.p0 + (Sonido.ac().currentTime - P.t0) * P.vel : P.pos; }
 function finActual() { return P.loop ? P.pieza.compases[P.loop[1]] ?? P.pieza.duracion : P.pieza.duracion; }
 function pPlay() {
   if (!P.pieza) return;
   if (P.pos >= finActual() - 0.01) irAPos(P.loop ? P.pieza.compases[P.loop[0] - 1] : 0);
   const ac = Sonido.ac(); P.tocando = true; P.t0 = ac.currentTime + 0.06; P.p0 = P.pos;
+  P.req = P.espera ? siguienteReq(P.pos) : null; P.pulsadas.clear(); P.esperando = false;
   P.sig = P.pieza.notas.findIndex(n => n.t >= P.pos - 0.001); if (P.sig < 0) P.sig = P.pieza.notas.length;
   clearInterval(P.int); P.int = setInterval(programar, 40); programar();
   cancelAnimationFrame(P.raf); P.raf = requestAnimationFrame(cuadro);
@@ -332,7 +358,8 @@ function pPausa() {
 }
 function pStop() { pPausa(); irAPos(P.loop ? P.pieza.compases[P.loop[0] - 1] : 0); }
 function programar() {
-  const ahora = posAhora(); const hasta = ahora + 0.25 * P.vel; const fin = finActual(); const ns = P.pieza.notas;
+  const ahora = posAhora(); let hasta = ahora + 0.25 * P.vel; const fin = finActual(); const ns = P.pieza.notas;
+  if (P.espera && P.req !== null) hasta = Math.min(hasta, P.pieza.pasos[P.req].t + (P.esperando || !reqCumplido() ? -0.0001 : 0.25));
   while (P.sig < ns.length && ns[P.sig].t < Math.min(hasta, fin)) {
     const n = ns[P.sig++];
     if (audible(n)) Sonido.nota(n.midi, P.t0 + (n.t - P.p0) / P.vel, Math.max(0.1, Math.min(n.d, fin - n.t) / P.vel * 0.95), 0.12 + 0.22 * n.vel);
@@ -344,7 +371,7 @@ function programar() {
 }
 function cuadro() {
   if (!P.tocando || !document.getElementById("pInst")) return;
-  P.pos = posAhora();
+  P.pos = posAhora(); controlarEspera();
   sincronizarCursor();
   dibujarTodo();
   P.raf = requestAnimationFrame(cuadro);
@@ -375,7 +402,7 @@ function compasEn(pos) { const c = P.pieza.compases; let i = 0; while (i + 1 < c
 function dibujarTodo() {
   if (!P.pieza || !document.getElementById("pInst")) return;
   const s = sonandoEn(P.pos);
-  const firma = s.map(n => n.midi + n.mano).join(",");
+  const firma = s.map(n => n.midi + n.mano).join(",") + "|" + [...MIDI_IN.activas.keys()].join(",");
   if (firma !== P.ultimoSonando || !P.tocando) { P.ultimoSonando = firma; dibujarInstrumento(s); dibujarInfo(s); }
   const cEl = document.getElementById("pCompas"); if (cEl) { const n = compasEn(P.pos) - P.pieza.off; cEl.textContent = n < 1 ? "Anacrusa" : `Compás ${n} de ${P.pieza.compases.length - P.pieza.off}`; }
   const bar = document.getElementById("pProg"); if (bar) bar.style.width = `${100 * P.pos / P.pieza.duracion}%`;
@@ -397,7 +424,8 @@ function dibujarInstrumento(s) {
   el.innerHTML = P.vista === "piano" ? svgTeclado(s) : svgDiapason(s, [64, 59, 55, 50, 45, 40], "Digitación sugerida: busca trastes cercanos entre sí. Probá otras posiciones.");
 }
 function svgTeclado(s) {
-  const lo = Math.min(48, Math.floor(P.pieza.lo / 12) * 12), hi = Math.max(83, Math.ceil((P.pieza.hi + 1) / 12) * 12 - 1);
+  let lo = Math.min(48, Math.floor(P.pieza.lo / 12) * 12), hi = Math.max(83, Math.ceil((P.pieza.hi + 1) / 12) * 12 - 1);
+  MIDI_IN.activas.forEach((_, m) => { lo = Math.min(lo, Math.floor(m / 12) * 12); hi = Math.max(hi, Math.ceil((m + 1) / 12) * 12 - 1); });
   const negra = m => [1, 3, 6, 8, 10].includes(m % 12);
   const blancas = []; for (let m = lo; m <= hi; m++) if (!negra(m)) blancas.push(m);
   const W = 22, H = 96, mapa = {}; s.forEach(n => mapa[n.midi] = n);
@@ -413,7 +441,11 @@ function svgTeclado(s) {
       neg += `<rect x="${bx}" y="0" width="${W * 0.64}" height="${H * 0.6}" rx="2" fill="${f}" fill-opacity="${op}"/>`;
       if (n) neg += `<text x="${bx + W * 0.32}" y="${H * 0.6 - 6}" font-size="7.5" text-anchor="middle" fill="#fff">${LAT[m % 12]}</text>`; }
   }
-  return `<svg viewBox="0 0 ${x} ${H}" style="width:100%;min-width:${Math.min(x, 900) * 0.75}px;height:auto;display:block">${out}${neg}</svg>`;
+  let yo = "";
+  MIDI_IN.activas.forEach((info, m) => { if (pos[m] === undefined && !negra(m)) return;
+    const cx = negra(m) ? (pos[m - 1] ?? 0) + W : pos[m] + W / 2, cy = negra(m) ? H * 0.6 - 16 : H - 24;
+    yo += `<circle cx="${cx}" cy="${cy}" r="6.5" fill="${info.mal ? "#d9534f" : "#2f9e6b"}" stroke="#fff" stroke-width="2"/>`; });
+  return `<svg viewBox="0 0 ${x} ${H}" style="width:100%;min-width:${Math.min(x, 900) * 0.75}px;height:auto;display:block">${out}${neg}${yo}</svg>`;
 }
 function posicionesCuerdas(midis, cuerdas) {
   // Sugerencia simple: busca trastes cerca de la posición anterior, una nota por cuerda
@@ -477,7 +509,13 @@ async function vistaPartituras(v) {
   <div class="row">
     <label class="btn primary" style="margin:0;color:#fff">${ic("subir")}Abrir archivo<input type="file" id="pFile" accept=".mid,.midi,.musicxml,.xml,.mxl,.pdf,.png,.jpg,.jpeg" hidden></label>
     <button class="btn" id="pEj">${ic("bocetos")}Probar con un ejemplo</button>
-    <span class="muted small grow">.mid · .musicxml · .mxl (MuseScore, Sibelius, Finale, Dorico, Guitar Pro, tu DAW)</span>
+    <span class="grow"></span>
+    <button class="btn midi-chip" id="midiChip"></button>
+  </div>
+  <div class="row small muted" style="margin-top:8px;gap:16px">
+    <span class="grow">.mid · .musicxml · .mxl (MuseScore, Sibelius, Finale, Dorico, Guitar Pro, tu DAW) · .pdf para leer</span>
+    <label class="row" style="margin:0;gap:6px"><input type="checkbox" id="midiSon" ${db.ajustes.midiSonido !== false ? "checked" : ""} style="width:auto">Sonido de la app al tocar</label>
+    <label class="row" style="margin:0;gap:6px" title="A W S E D F T G Y H U J K tocan una octava. Z y X cambian de octava."><input type="checkbox" id="midiPC" ${db.ajustes.tecladoPC ? "checked" : ""} style="width:auto">Usar el teclado de la compu</label>
   </div>
   ${P.pdf ? vistaPDF() : ""}
   ${(P.fuente || pz) && !(P.pdf && P.panel === "pdf") ? `
@@ -503,14 +541,23 @@ async function vistaPartituras(v) {
       <span class="grow"></span>
       <span class="small muted">Tempo</span><input type="range" id="pVel" min="30" max="150" step="5" value="${Math.round(P.vel * 100)}" style="width:120px"><b class="small" id="pVelV" style="width:42px">${Math.round(P.vel * 100)}%</b>
     </div>
+    <div class="row p-practica" id="pPractica" style="margin-top:10px;gap:16px">
+      <label class="row small" style="margin:0;gap:6px;color:var(--text)"><input type="checkbox" id="pEspera" ${P.espera ? "checked" : ""} style="width:auto">Modo práctica: esperar a que toque</label>
+      <div class="seg">${[["derecha", "Toco la derecha"], ["izquierda", "La izquierda"], ["ambas", "Las dos"]].map(([k, l]) => `<button data-yo="${k}" class="${P.yoToco === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <span class="small muted" id="pScoreTxt">${P.espera ? `Aciertos ${P.aciertos} · Errores ${P.errores}` : ""}</span>
+    </div>
     <div class="p-info" id="pInfo"></div>
     <div class="p-inst" id="pInst"></div>
   </div>
-  ${P.fuente ? `<div class="seg" style="margin-top:20px">${[["partitura", "Partitura"], ["roll", "Piano roll"], ...(P.pdf ? [["pdf", "PDF original"]] : [])].map(([k, l]) => `<button data-panel="${k}" class="${P.panel === k ? "on" : ""}">${l}</button>`).join("")}</div>` : `<h2>Piano roll</h2>`}
+  <div class="seg" style="margin-top:20px">${[...(P.fuente ? [["partitura", "Partitura"]] : []), ["cascada", "Cascada"], ["roll", "Piano roll"], ...(P.pdf ? [["pdf", "PDF original"]] : [])].map(([k, l]) => `<button data-panel="${k}" class="${P.panel === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  <div id="pCascBox" class="p-casc" style="${P.panel === "cascada" ? "" : "display:none"}"><canvas id="pCasc"></canvas><button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
   <div id="pScore" class="p-score" style="${P.panel === "partitura" && P.fuente ? "" : "display:none"}"><div class="muted small" style="padding:20px">Cargando partitura…</div></div>
-  <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" || !P.fuente ? "" : "display:none"}"></canvas>
+  <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" ? "" : "display:none"}"></canvas>
   ${pz?.nota ? `<p class="small muted">${esc(pz.nota)}</p>` : ""}
   ` : P.pdf ? "" : `
+  <h2>Tocar libre</h2>
+  <p class="small muted" style="margin-top:-4px">Conectá tu teclado y tocá: cada nota sube como un cristal y suelta chispas.</p>
+  <div id="pCascBox" class="p-casc"><canvas id="pCasc"></canvas><button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
   <div class="card soft" style="margin-top:20px">
     <h3>¿De dónde saco partituras?</h3>
     <ul class="tight small">
@@ -522,6 +569,11 @@ async function vistaPartituras(v) {
   </div>`}`;
 
   $("#pFile").onchange = e => e.target.files[0] && abrirArchivo(e.target.files[0]);
+  $("#midiChip").onclick = () => MIDI_IN.estado === "conectado" ? toast(`Conectado: ${MIDI_IN.nombre}`) : conectarMIDI();
+  $("#midiSon").onchange = e => { db.ajustes.midiSonido = e.target.checked; guardar(); };
+  $("#midiPC").onchange = e => { db.ajustes.tecladoPC = e.target.checked; guardar(); if (e.target.checked) toast("A W S E D F T G Y H U J K = Do a Do · Z/X cambian de octava"); };
+  avisarMIDI();
+  if (!P.fuente && !pz && !P.pdf) { $("#pCascFull").onclick = pantallaCompletaCascada; iniciarCascada(); }
   $("#pEj").onclick = cargarEjemplo;
   if (P.pdf) enlazarPDF();
   if ((!P.fuente && !pz) || (P.pdf && P.panel === "pdf")) return;
@@ -581,6 +633,8 @@ function enlazarPDF() {
   document.querySelectorAll("[data-panel-go]").forEach(b => b.onclick = () => { P.panel = b.dataset.panelGo; render(); });
   dibujarPDF();
 }
+function actualizarPractica() { const sc = document.getElementById("pScoreTxt"); if (sc) sc.textContent = P.espera ? `Aciertos ${P.aciertos} · Errores ${P.errores}` : ""; }
+function pantallaCompletaCascada() { const el = $("#pCascBox"); if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.(); }
 function metaPieza(p) {
   const t = p.tonalidad; const ton = `${LAT[t.pc]} ${t.menor ? "menor" : "mayor"}`;
   return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto" }[p.tipo]} · ${p.compases.length - p.off} compases${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
@@ -593,7 +647,11 @@ function enlazarReproductor() {
   $("#pVel").oninput = e => { const was = P.tocando; if (was) pPausa(); P.vel = +e.target.value / 100; $("#pVelV").textContent = `${e.target.value}%`; if (was) pPlay(); };
   document.querySelectorAll("[data-esc]").forEach(b => b.onclick = () => { P.escuchar = b.dataset.esc; document.querySelectorAll("[data-esc]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
   document.querySelectorAll("[data-vista]").forEach(b => b.onclick = () => { P.vista = b.dataset.vista; document.querySelectorAll("[data-vista]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
-  document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => { if (b.dataset.panel === "pdf") { pPausa(); P.panel = "pdf"; render(); return; } P.panel = b.dataset.panel; document.querySelectorAll("[data-panel]").forEach(x => x.classList.toggle("on", x === b)); $("#pScore").style.display = P.panel === "partitura" ? "" : "none"; $("#pRoll").style.display = P.panel === "roll" ? "" : "none"; dibujarTodo(); });
+  document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => { if (b.dataset.panel === "pdf") { pPausa(); P.panel = "pdf"; render(); return; } P.panel = b.dataset.panel; document.querySelectorAll("[data-panel]").forEach(x => x.classList.toggle("on", x === b)); $("#pScore").style.display = P.panel === "partitura" ? "" : "none"; $("#pRoll").style.display = P.panel === "roll" ? "" : "none"; $("#pCascBox").style.display = P.panel === "cascada" ? "" : "none"; if (P.panel === "cascada") iniciarCascada(); dibujarTodo(); });
+  $("#pCascFull").onclick = pantallaCompletaCascada;
+  if (P.panel === "cascada") iniciarCascada();
+  $("#pEspera").onchange = e => { P.espera = e.target.checked; P.aciertos = 0; P.errores = 0; const was = P.tocando; if (was) { pPausa(); pPlay(); } P.ultimoSonando = "x"; dibujarTodo(); actualizarPractica(); };
+  document.querySelectorAll("[data-yo]").forEach(b => b.onclick = () => { P.yoToco = b.dataset.yo; document.querySelectorAll("[data-yo]").forEach(x => x.classList.toggle("on", x === b)); const was = P.tocando; if (was) { pPausa(); pPlay(); } });
   $("#pLoop").onclick = () => {
     const off = P.pieza.off, n = P.pieza.compases.length; let a = Math.max(1, Math.min(n, (+$("#pL1").value || 1) + off)), b = Math.max(a, Math.min(n, (+$("#pL2").value || 1) + off));
     if (P.loop) { P.loop = null; } else { P.loop = [a, b]; irAPos(P.pieza.compases[a - 1]); }

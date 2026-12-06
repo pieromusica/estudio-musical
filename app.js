@@ -571,6 +571,6 @@ function vistaRegistro(v) {
 document.querySelectorAll("[data-ic]").forEach(el => el.outerHTML = ic(el.dataset.ic, 22));
 $("#logo").innerHTML = ic("logo", 17);
 { const f = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
-pintarRacha(); render();
+pintarRacha(); render(); reconectarMIDI();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

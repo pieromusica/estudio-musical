@@ -12,6 +12,9 @@ App web instalable (PWA) para retomar el estudio: rutina diaria, niveles por ár
 - **Oído:** intervalos (asc/desc/juntos), acordes, escalas y progresiones, con audio generado en el navegador.
 - **Partituras:** abre MIDI (.mid) y MusicXML (.musicxml, .xml, .mxl). Dibuja la partitura, la reproduce con cursor, tempo regulable, bucle de compases y cada mano por separado, y explica gráficamente qué se toca: teclado, diapasón de guitarra o bajo, piano roll, nombre del acorde, grado y función en la tonalidad. Se puede avanzar paso a paso.
 - **PDF:** se abren para leer y practicar (zoom, modo atril a pantalla completa, pasar página con flechas, espacio o pedal Bluetooth). Para que la app los toque y explique hay que pasarlos a MusicXML (MuseScore → Importar PDF, o Audiveris); si abrís el MusicXML con el PDF abierto, quedan los dos para comparar.
+- **Teclado MIDI:** botón "Conectar teclado MIDI" (Chrome o Edge en compu o Android; Safari/iPhone no soportan MIDI). Lo que tocás se marca en el teclado, suena (se puede apagar) y respeta el pedal. Si no tenés teclado a mano, el de la compu sirve (A W S E D F T G Y H U J K).
+- **Modo práctica:** la reproducción espera a que toques las notas de tu mano (derecha, izquierda o las dos) y cuenta aciertos y errores; la otra mano la toca la app.
+- **Cascada:** vista oscura con notas que caen como cristales hacia el teclado, brillo y partículas al sonar; lo que tocás sube desde las teclas. Funciona también sin partitura ("Tocar libre") y a pantalla completa.
 - **Bocetos:** progresión de acordes que se puede escuchar (acepta C, Am7, Bbmaj7, G7b9, Dm7b5, C/E y también Do, Lam, Solb), análisis por grados, notas y letra.
 - **Registro:** racha (mínimo 10 min por día), calendario de 12 semanas, minutos por área, notas de cada sesión, exportar/importar copia.
 
@@ -19,6 +22,8 @@ App web instalable (PWA) para retomar el estudio: rutina diaria, niveles por ár
 - `content.js`: todo el plan de estudio (objetivos y ejercicios). Es el archivo a editar para cambiar contenidos.
 - `audio.js`: síntesis de sonido, metrónomo y lectura de cifrados.
 - `app.js`: pantallas y datos.
+- `entrada.js`: teclado MIDI (Web MIDI) y teclado de la compu.
+- `cascada.js`: animación de notas que caen y partículas.
 - `partituras.js`: lector de MIDI/MusicXML, reproductor y explicación gráfica. La partitura se dibuja con OpenSheetMusicDisplay (`lib/`, licencia BSD-3). Los PDF se muestran con pdf.js (`lib/`, licencia Apache 2.0).
 - `DESIGN.md`: sistema de diseño.
 

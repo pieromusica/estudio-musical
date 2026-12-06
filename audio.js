@@ -132,7 +132,27 @@ const Sonido = (() => {
     return lista.length * seg;
   }
 
-  return { ac, nota, tocar, campana, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
+  // Notas sostenidas (teclado MIDI): suenan hasta que se suelta la tecla
+  function notaOn(midi, vel = 0.7) {
+    const c = ac(), t = c.currentTime;
+    const g = c.createGain(); const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 1800 + vel * 2600 + midi * 8;
+    const o1 = c.createOscillator(); o1.type = "triangle"; o1.frequency.value = freq(midi);
+    const o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = freq(midi) * 2;
+    const g2 = c.createGain(); g2.gain.value = 0.22;
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(master);
+    const pico = 0.08 + 0.3 * vel;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pico, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(pico * 0.45, t + 0.35); g.gain.exponentialRampToValueAtTime(pico * 0.12, t + 4);
+    o1.start(t); o2.start(t);
+    return { g, o1, o2 };
+  }
+  function notaOff(h) {
+    if (!h) return; const t = ac().currentTime;
+    h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0.0001, t, 0.08);
+    h.o1.stop(t + 0.6); h.o2.stop(t + 0.6);
+  }
+
+  return { ac, nota, notaOn, notaOff, tocar, campana, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
     NOMBRES, LATINO, INTERVALOS, NOMBRE_INTERVALO, ACORDES, NOMBRE_ACORDE, ESCALAS, NOMBRE_ESCALA, GRADOS,
     parseAcorde, midisDeAcorde, tocarProgresion, voicing };
 })();
