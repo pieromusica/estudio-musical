@@ -39,3 +39,6 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras), **Estudia
 
 ## Datos y futuro modo profesor
 Se guardan en el navegador del dispositivo (localStorage). El modelo ya tiene `usuarios` con `rol` y `profesorId`, progreso y sesiones por `usuarioId`, y tareas con `asignadaA` / `asignadaPor`, para que más adelante un profesor pueda asignar tareas sin rehacer la estructura. Para sincronizar entre dispositivos hoy: Registro → Exportar / Importar.
+
+## Instalador para Windows
+`instalador-windows/instalador.nsi` arma `Instalar-Estudio-Musical.exe` (`makensis instalador.nsi`). Crea accesos directos en el escritorio y el menú Inicio que abren la app publicada en ventana propia con Chrome o Edge, sin permisos de administrador, y aparece en "Aplicaciones instaladas" para desinstalarla.
