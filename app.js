@@ -34,13 +34,15 @@ function dbVacia() {
   };
 }
 let db = cargar();
+// Cada cuenta (ver cuentas.js) se guarda con su propia clave; sin cuenta activa, la clave vieja
+function claveLocal() { const c = cuentaActiva(); return c ? `${CLAVE}:${c.id}` : CLAVE; }
 function cargar() {
-  try { const d = JSON.parse(localStorage.getItem(CLAVE)); if (d && d.schema) return d; } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(claveLocal())); if (d && d.schema) return d; } catch (e) {}
   return dbVacia();
 }
 // Migraciones suaves para datos viejos
 db.libros ||= {}; db.ajustes ||= {};
-function guardar() { localStorage.setItem(CLAVE, JSON.stringify(db)); pintarRacha(); }
+function guardar() { localStorage.setItem(claveLocal(), JSON.stringify(db)); pintarRacha(); marcarCambios(); }
 const yo = () => db.usuarios.find(u => u.id === db.usuarioActual);
 const miProgreso = () => (db.progreso[db.usuarioActual] ||= Object.fromEntries(AREAS.map(a => [a.id, { nivel: 1, puntos: 0, historial: [] }])));
 const misSesiones = () => db.sesiones.filter(s => s.usuarioId === db.usuarioActual);
@@ -185,6 +187,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-en
 function render() {
   const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector));
   v.dataset.vista = tab;
+  if (!cuentaActiva()) return vistaEntrar(v);
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
   ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
 }
@@ -610,7 +613,7 @@ function vistaRegistro(v) {
       ${s.notas ? `<span class="small">${esc(s.notas)}</span>` : ""}</span>
     <span class="num">${s.minutos} min</span></div>`).join("")}</div>` : `<div class="empty">${ic("registro", 26)}<b>Todavía no hay sesiones</b><p>Arrancá hoy con la rutina: cada bloque, capítulo de libro o ejercicio de ritmo queda anotado acá.</p></div>`}
   <h2>Tus datos</h2>
-  <div class="card"><p class="small muted">Todo se guarda en este dispositivo (no se sube a ningún lado). Para pasar tu progreso del celu a la compu, exportá y después importá el archivo.</p>
+  <div class="card"><p class="small muted">${nubeLista() ? `Tu cuenta se guarda en la nube: entrando con el nombre "${esc(cuentaActiva()?.nombre || "")}" la ves desde cualquier celu o compu. También podés exportar una copia.` : "Todo se guarda en este dispositivo. Para pasar tu progreso del celu a la compu, exportá y después importá el archivo."}</p>
     <div class="row"><button class="btn" id="rExport">${ic("bajar")}Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">${ic("subir")}Importar<input type="file" id="rImport" accept="application/json" hidden></label>
     <span class="grow"></span><button class="btn sm bad" id="rReset">Empezar de cero</button></div></div>`;
   $("#rExport").onclick = () => {
@@ -622,13 +625,14 @@ function vistaRegistro(v) {
     try { const d = JSON.parse(await f.text()); if (!d.schema) throw 0; if (!confirm("Esto reemplaza los datos de este dispositivo por los del archivo. ¿Seguir?")) return; db = d; guardar(); toast("Datos importados"); render(); }
     catch { alert("Ese archivo no parece una copia de esta app."); }
   };
-  $("#rReset").onclick = () => { if (confirm("¿Borrar todo y empezar de cero? Exportá una copia antes si querés guardarla.")) { db = dbVacia(); guardar(); render(); } };
+  $("#rReset").onclick = () => { if (confirm("¿Borrar todo y empezar de cero? Exportá una copia antes si querés guardarla.")) { db = dbVacia(); yo().nombre = cuentaActiva()?.nombre || ""; guardar(); render(); } };
 }
 
 // ---------------- Arranque ----------------
 document.querySelectorAll("[data-ic]").forEach(el => el.outerHTML = ic(el.dataset.ic, 22));
 $("#logo").innerHTML = ic("logo", 17);
-{ const f = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
-pintarRacha(); render(); reconectarMIDI();
+{ const f = new Date().toLocaleDateString("es-AR", innerWidth < 600 ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
+$("#cuentaBtn").onclick = () => confirm("¿Cambiar de cuenta? Tu progreso queda guardado.") && salirDeCuenta();
+pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); render(); reconectarMIDI(); bajarCuenta();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });
