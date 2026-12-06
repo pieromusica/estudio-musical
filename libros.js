@@ -5,7 +5,7 @@
 const L = { libro: null, cap: null, lector: false, sonando: null };
 const LP = { doc: null, pag: 1, zoom: 1, libroId: null, tarea: null };
 
-const libroPorId = id => LIBROS.find(l => l.id === id);
+const libroPorId = id => LIBROS.find(l => l.id === id) || (typeof BIB !== "undefined" ? BIB.virtuales[id] : undefined);
 const capsDe = l => l.partes.flatMap(p => p.caps.map(c => ({ ...c, parte: p.titulo })));
 const capPorId = (l, id) => capsDe(l).find(c => c.id === id);
 function estLibro(id) {
@@ -129,7 +129,9 @@ function vistaLibros(v) {
       <span class="book-meta"><span class="tag"><span class="dot"></span>${area(l.area).nombre}</span>${e.pdfNombre ? `<span class="chip">PDF vinculado</span>` : ""}</span>
     </button>`; }).join("")}
   </div>
-  <p class="muted small" style="margin-top:20px">Para sumar otro libro, pasale el PDF a Claude en el proyecto y se arma su resumen. Los PDF que vincules quedan guardados sólo en este dispositivo.</p>`;
+  <p class="muted small" style="margin-top:20px">Para sumar otro libro, pasale el PDF a Claude en el proyecto y se arma su resumen. Los PDF que vincules quedan guardados sólo en este dispositivo.</p>
+  ${typeof bibSeccionHTML === "function" ? bibSeccionHTML("libro") : ""}`;
+  if (typeof bibEnlazar === "function") bibEnlazar("libro");
   document.querySelectorAll("[data-libro]").forEach(b => b.onclick = () => { L.libro = b.dataset.libro; L.cap = null; window.scrollTo(0, 0); render(); });
   document.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { const [lid, cid] = b.dataset.ir.split("|"); abrirCap(lid, cid); });
 }
@@ -293,7 +295,7 @@ async function abrirLector(l, c) {
   if (!LP.doc || LP.docDe !== l.id) {
     LP.doc = null; render();
     try {
-      const buf = await PDFS.get(l.id); if (!buf) throw new Error("No encontré el PDF en este dispositivo. Vinculalo otra vez.");
+      const buf = l.leer ? await l.leer() : await PDFS.get(l.id); if (!buf) throw new Error("No encontré el PDF en este dispositivo. Vinculalo otra vez.");
       const lib = await cargarPDFJS(); LP.doc = await lib.getDocument({ data: buf.slice(0) }).promise; LP.docDe = l.id;
     } catch (err) { L.lector = false; toast(err.message || String(err)); render(); return; }
   }

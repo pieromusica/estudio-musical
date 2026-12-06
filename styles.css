@@ -798,3 +798,17 @@ div.mp-det-k{margin-left:0}
 .sp-rep-fila b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-rep-fila small{font-size:12px}
 .sp-rep-acc{display:flex;gap:6px}
+
+/* ---------- Tu biblioteca (Libros y Partituras) ---------- */
+.bib-cab{gap:8px;margin-top:36px;align-items:center}
+.bib-cab .n{font-size:15px;font-weight:400}
+.bib-vacia{max-width:640px}
+.bib-fila{grid-template-columns:36px 1fr auto auto;gap:10px;padding:10px 4px}
+.bib-fila .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bib-fila b{font-weight:500}
+.bib-fila small{font-size:12.5px}
+.bib-sobre{color:#5b6068;line-height:1.4}
+.bib-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:#f4f4f2;color:var(--muted)}
+.bib-fila>.ic,.bib-fila>svg{color:var(--muted)}
+.bib-fila.cargando{opacity:.55;pointer-events:none}
+@media(max-width:600px){ .bib-fila{grid-template-columns:32px 1fr auto} .bib-fila .chip{display:none} .bib-cab{flex-wrap:wrap} .bib-cab h2{flex-basis:100%;margin-bottom:4px!important} }

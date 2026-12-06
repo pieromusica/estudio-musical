@@ -556,6 +556,7 @@ async function vistaPartituras(v) {
   <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" ? "" : "display:none"}"></canvas>
   ${pz?.nota ? `<p class="small muted">${esc(pz.nota)}</p>` : ""}
   ` : P.pdf ? "" : `
+  ${typeof bibSeccionHTML === "function" ? bibSeccionHTML("partitura") : ""}
   <h2>Tocar libre</h2>
   <p class="small muted" style="margin-top:-4px">Conectá tu teclado y tocá: cada nota sube como un cristal y suelta chispas.</p>
   <div id="pCascBox" class="p-casc"><canvas id="pCasc"></canvas><button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
@@ -578,6 +579,7 @@ async function vistaPartituras(v) {
   avisarMIDI();
   if (!P.fuente && !pz && !P.pdf) { $("#pCascFull").onclick = pantallaCompletaCascada; iniciarCascada(); }
   $("#pEj").onclick = cargarEjemplo;
+  if (typeof bibEnlazar === "function") bibEnlazar("partitura");
   if (P.pdf) enlazarPDF();
   if ((!P.fuente && !pz) || (P.pdf && P.panel === "pdf")) return;
 
