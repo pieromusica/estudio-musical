@@ -913,3 +913,14 @@ div.mp-det-k{margin-left:0}
 .cx-dot{display:inline-block;width:10px;height:10px;border-radius:3px}
 .cx-dot.ok{background:#2f9e6e}.cx-dot.med{background:#e0a030}.cx-dot.mal{background:#d64545}.cx-dot.obj{background:#e6e8ee;border:1px solid #d5d8df}
 @media(max-width:600px){ .cx-kpis{grid-template-columns:1fr 1fr} .cx-estilo{top:8px;left:8px} .cx-estilo button{padding:3px 7px;font-size:11.5px} .casc-full{font-size:0;gap:0;padding:6px 8px} }
+/* Grabadora MIDI (Partituras) */
+.grab{margin-top:20px}
+.grab-estado{color:var(--bad);font-weight:600;font-variant-numeric:tabular-nums}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.grab-lista{margin-top:12px;border-top:1px solid var(--line)}
+.grab-toma{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.grab-toma:last-child{border-bottom:0}
+.grab-toma>.grow{flex:1 1 180px;min-width:0}
+.grab-arrastre{cursor:grab;user-select:none}
+.grab-arrastre:active{cursor:grabbing}
+@media (hover:none){.grab-arrastre{display:none}}

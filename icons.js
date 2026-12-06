@@ -9,6 +9,7 @@ const ICONOS = {
   play: '<path d="M7 4v16l13-8z"/>',
   pausa: '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1"/>',
+  grabar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   saltar: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
   repetir: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',

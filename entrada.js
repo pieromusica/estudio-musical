@@ -6,7 +6,7 @@ const MIDI_IN = {
   acceso: null, estado: "apagado", // apagado | pidiendo | conectado | sin-dispositivo | no-soportado | denegado
   nombre: "", activas: new Map(), // midi -> { vel, t }
   sonidos: new Map(), pedal: false, soltadasConPedal: new Set(),
-  oyentes: new Set(),
+  oyentes: new Set(), oyentesPedal: new Set(),
   get sonido() { return fuenteSonido() === "app"; },
 };
 // Qué suena en la compu al tocar: "app" (piano de la app), "instrumento" (audio del piano), "daw" (MIDI a la DAW) o "nada"
@@ -67,6 +67,7 @@ function notaSale(midi) {
   MIDI_IN.oyentes.forEach(f => f("off", midi));
 }
 function pedal(abajo) {
+  if (MIDI_IN.pedal !== abajo) MIDI_IN.oyentesPedal.forEach(f => f(abajo));
   MIDI_IN.pedal = abajo;
   if (!abajo) { MIDI_IN.soltadasConPedal.forEach(m => { Sonido.notaOff(MIDI_IN.sonidos.get(m)); MIDI_IN.sonidos.delete(m); }); MIDI_IN.soltadasConPedal.clear(); }
 }

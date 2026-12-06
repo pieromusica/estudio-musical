@@ -524,6 +524,7 @@ async function vistaPartituras(v) {
     <div class="grow"><h2 style="margin:0" id="pTitulo">${esc(pz?.titulo || P.tituloArchivo || "")}</h2>
       <div class="small muted" id="pMeta">${pz ? metaPieza(pz) : "Leyendo partitura…"}</div></div>
     <button class="btn sm ghost" id="pCerrarPieza" title="Cerrar y volver a los ejercicios">${ic("x", 14)}Cerrar</button>
+    <button class="btn sm" id="pBajarMid" title="Bajar como .mid para tu DAW">${ic("bajar", 16)}Bajar .mid</button>
   </div>
   <div class="row" style="margin-top:12px;gap:22px">
     <div class="seg" id="pEsc">${[["ambas", "Ambas manos"], ["derecha", "Solo derecha"], ["izquierda", "Solo izquierda"]].map(([k, l]) => `<button data-esc="${k}" class="${P.escuchar === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -558,12 +559,14 @@ async function vistaPartituras(v) {
   <canvas id="pRoll" class="p-roll" style="${P.panel === "roll" ? "" : "display:none"}"></canvas>
   ${pz?.nota ? `<p class="small muted">${esc(pz.nota)}</p>` : ""}
   ${typeof cxInformeHTML === "function" ? cxInformeHTML() : ""}
+  ${grabadoraHTML()}
   ` : P.pdf ? "" : `
   ${typeof bibSeccionHTML === "function" ? bibSeccionHTML("partitura") : ""}
   <h2>Tocar libre</h2>
   <p class="small muted" style="margin-top:-4px">Conectá tu teclado y tocá: cada nota sube como un cristal y suelta chispas.</p>
   <div id="pCascBox" class="p-casc"><canvas id="pCasc"></canvas>${typeof cxEstiloHTML === "function" ? cxEstiloHTML() : ""}<button class="btn sm casc-full" id="pCascFull">${ic("expandir", 16)}Pantalla completa</button></div>
   ${typeof cxEjerciciosHTML === "function" ? cxEjerciciosHTML() : ""}
+  ${grabadoraHTML()}
   <div class="card soft" style="margin-top:20px">
     <h3>¿De dónde saco partituras?</h3>
     <ul class="tight small">
@@ -584,6 +587,8 @@ async function vistaPartituras(v) {
   if (!P.fuente && !pz && !P.pdf) { $("#pCascFull").onclick = pantallaCompletaCascada; iniciarCascada(); }
   $("#pEj").onclick = cargarEjemplo;
   if (typeof bibEnlazar === "function") bibEnlazar("partitura");
+  enlazarGrabadora();
+  if ($("#pBajarMid")) $("#pBajarMid").onclick = () => P.pieza ? bajarPieza() : toast("Esperá a que termine de leer la partitura");
   if (P.pdf) enlazarPDF();
   if (typeof cxEnlazar === "function") cxEnlazar();
   $("#pCerrarPieza") && ($("#pCerrarPieza").onclick = () => { pPausa(); if (typeof CX !== "undefined") { CX.informe = null; if (CX.grabando) cxTerminar(); } P.pieza = null; P.fuente = null; P.osmd = null; P.tituloArchivo = ""; P.loop = null; render(); });
@@ -649,7 +654,7 @@ function pantallaCompletaCascada() { const el = $("#pCascBox"); if (document.ful
 function metaPieza(p) {
   const t = p.tonalidad; const ton = `${LAT[t.pc]} ${t.menor ? "menor" : "mayor"}`;
   const nc = p.compases.length - p.off;
-  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto", ejercicio: "Ejercicio" }[p.tipo] || "Pieza"} · ${nc} ${nc === 1 ? "compás" : "compases"}${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
+  return `${{ midi: "MIDI", xml: "MusicXML", boceto: "Boceto", ejercicio: "Ejercicio", toma: "Toma grabada" }[p.tipo] || "Pieza"} · ${nc} ${nc === 1 ? "compás" : "compases"}${p.off ? " + anacrusa" : ""} · ${p.bpm} bpm · ${p.tonalidadLeida ? "tonalidad" : "tonalidad estimada"}: ${ton}`;
 }
 function enlazarReproductor() {
   $("#pPlay").onclick = () => P.tocando ? pPausa() : pPlay();
