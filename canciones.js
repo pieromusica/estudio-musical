@@ -506,6 +506,7 @@ function cnVer(v) {
     <div class="cn-grupo"><button class="btn sm" id="cnAmenos" aria-label="Letra más chica">A−</button><button class="btn sm" id="cnAmas" aria-label="Letra más grande">A+</button></div>
   </div>
   ${capo ? `<p class="small muted cn-aviso">Con capo en el traste ${capo}: tocás formas de ${esc(nombreTono(tForma, false))} y suena en ${esc(nombreTono(tSuena))}.</p>` : sugerido ? `<p class="small cn-aviso">Sugerencia: con capo en el traste ${sugerido} la tocás con formas más fáciles. <button class="btn sm ghost" id="cnUsarCapo">Probar</button></p>` : ""}
+  ${c.fuente?.tipo === "busqueda" && typeof cbVersionesHTML === "function" ? `<details class="cn-fuente"><summary>Cómo se armó esta versión${c.fuente.capo ? ` · la versión elegida usa capo ${c.fuente.capo}` : ""}</summary>${cbVersionesHTML(c.fuente)}${c.fuente.recursos?.length ? `<h3>Para tocarla</h3><ul class="cn-hall">${c.fuente.recursos.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${c.fuente.notas ? `<p class="small muted">${esc(c.fuente.notas)}</p>` : ""}${c.fuente.letra ? `<p><a href="${esc(c.fuente.letra)}" target="_blank" rel="noopener">Ver la letra</a></p>` : ""}</details>` : ""}
   ${L.meta.capo && !capo ? `<p class="small muted cn-aviso">El cifrado original indica capo en el traste ${L.meta.capo}. <button class="btn sm ghost" id="cnCapoMeta">Usarlo</button></p>` : ""}
 
   <div class="cn-acordes">${acUnicos.map(u => {

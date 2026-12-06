@@ -156,7 +156,7 @@ function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const EN_MAS = ["canciones", "acordes", "referentes", "bocetos", "niveles", "registro"];
+const EN_MAS = ["asistente", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -186,7 +186,7 @@ function render() {
   const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver"));
   v.dataset.vista = tab;
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -629,6 +629,7 @@ function vistaRegistro(v) {
 document.querySelectorAll("[data-ic]").forEach(el => el.outerHTML = ic(el.dataset.ic, 22));
 $("#logo").innerHTML = ic("logo", 17);
 { const f = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
+$("#asisBtn").onclick = () => abrirAsistente();
 pintarRacha(); render(); reconectarMIDI();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

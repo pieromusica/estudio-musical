@@ -21,6 +21,7 @@
       <button data-tab="partituras"><span data-ic="partituras"></span>Partituras</button>
       <button data-tab="canciones" class="m-hide"><span data-ic="canciones"></span>Canciones</button>
       <div class="nav-g">Estudiar</div>
+      <button data-tab="asistente" class="m-hide"><span data-ic="chat"></span>Asistente</button>
       <button data-tab="libros"><span data-ic="libros"></span>Libros</button>
       <button data-tab="referentes" class="m-hide"><span data-ic="referentes"></span>Referentes</button>
       <button data-tab="acordes" class="m-hide"><span data-ic="acordes"></span>Acordes</button>
@@ -34,7 +35,7 @@
   <div class="mainwrap">
     <header class="top">
       <div class="top-title" id="topTitle">Hoy</div>
-      <div class="streak" id="streakBadge" title="Racha de días practicando"></div>
+      <div class="top-der"><button class="top-asis" id="asisBtn" aria-label="Preguntar al asistente" title="Preguntar al asistente"><span data-ic="chat"></span></button><div class="streak" id="streakBadge" title="Racha de días practicando"></div></div>
     </header>
     <main id="view"></main>
   </div>
@@ -43,6 +44,7 @@
   <div class="sheet-bg" data-cerrar></div>
   <div class="sheet-box" role="dialog" aria-label="Más secciones">
     <div class="sheet-h"><b>Más</b><button class="btn ghost sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <button data-ir="asistente"><span data-ic="chat"></span><span><b>Asistente</b><small>Preguntale lo que quieras de música</small></span></button>
     <button data-ir="canciones"><span data-ic="canciones"></span><span><b>Canciones</b><small>Pegá un cifrado y la app lo lee, lo explica y lo toca</small></span></button>
     <button data-ir="acordes"><span data-ic="acordes"></span><span><b>Acordes</b><small>Buscador de acordes para guitarra, piano y bajo</small></span></button>
     <button data-ir="referentes"><span data-ic="referentes"></span><span><b>Referentes</b><small>Compositores para estudiar, obras y frases con fuente</small></span></button>
@@ -65,6 +67,7 @@
 <script src="canciones.js"></script>
 <script src="referentes-datos.js"></script>
 <script src="referentes.js"></script>
+<script src="asistente.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
