@@ -158,7 +158,8 @@ function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const EN_MAS = ["asistente", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
+const ASISTENTE = ["asistente", "componer"];
+const EN_MAS = ["asistente", "componer", "mapa", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -175,7 +176,7 @@ function irA(t) {
 function marcarNav() {
   document.querySelectorAll("#tabs button").forEach(b => {
     const d = b.dataset.tab;
-    b.classList.toggle("active", d === tab || (d === "entrenar" && ENTRENAR.includes(tab)));
+    b.classList.toggle("active", d === tab || (d === "entrenar" && ENTRENAR.includes(tab)) || (d === "asistente" && ASISTENTE.includes(tab)));
     b.classList.toggle("m-active", d === "mas" && EN_MAS.includes(tab));
   });
 }
@@ -185,13 +186,13 @@ function cabeceraEntrenar(sub) {
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-ent]"); if (b && b.dataset.ent !== tab) irA(b.dataset.ent); });
 function render() {
-  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver"));
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver") || tab === "mapa");
   v.dataset.vista = tab;
   if (!cuentaActiva()) return vistaEntrar(v);
   if (pideClaveMaestra()) return vistaClaveMaestra(v);
   if (tab === "cuentas" && !esMaestra()) tab = "hoy";
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -490,7 +491,7 @@ function vistaBocetos(v) {
   const dm = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   v.innerHTML = `
   <div class="page-head row" style="align-items:flex-start"><div class="grow"><h1>Bocetos</h1><p class="lead">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p></div>
-    <button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div>
+    <div class="row"><button class="btn" id="bComp">${ic("chat", 16)}Componer con el asistente</button><button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div></div>
   ${mis.length ? `<div class="lhead"><span></span><span>Boceto</span><span class="c3">Estado</span><span style="text-align:right">Editado</span></div>
   <div class="list">${mis.map(b => `<button class="lrow lrow-btn" data-abrir="${b.id}">
     <span class="boc-ic">${ic("bocetos", 16)}</span>
@@ -499,6 +500,7 @@ function vistaBocetos(v) {
     <span class="num">${dm(b.editado)}</span></button>`).join("")}</div>`
   : `<div class="empty">${ic("bocetos", 26)}<b>Todavía no hay bocetos</b><p>Guardá acá tu primera idea: una progresión, un motivo o una frase de letra. Desde los libros y el buscador de acordes también se crean bocetos.</p></div>`}`;
   $("#bNuevo").onclick = () => { editando = nuevoBoceto(); render(); };
+  $("#bComp").onclick = () => irA("componer");
   document.querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => { editando = c.dataset.abrir; render(); });
 }
 function vistaEditor(v) {
