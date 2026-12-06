@@ -4,7 +4,7 @@
 //  Firestore (API REST, sin librerías): colección "cuentas", un documento
 //  por cuenta. Cualquiera que escriba un nombre entra a esa cuenta.
 // =====================================================================
-const NUBE = { projectId: "estudio-musical-2fad9", apiKey: "AIzaSyAOAlX00AnrT98SjRf9L8wT2uUvr3QO1Zk" }; // identificadores públicos del proyecto Firebase // datos del proyecto de Firebase (no son secretos)
+const NUBE = { projectId: "estudio-musical-2fad9", apiKey: "AIzaSyAOAlX00AnrT98SjRf9L8wT2uUvr3QO1Zk" }; // identificadores públicos del proyecto Firebase (no son secretos)
 const CLAVE_CUENTA = "estudio-musical-cuenta"; // { id, nombre, subido, cambios }
 const nubeLista = () => !!(NUBE.projectId && NUBE.apiKey);
 const idCuenta = n => n.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 60);
