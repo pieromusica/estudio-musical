@@ -116,3 +116,100 @@ async function spBuscarConIA(c) {
   if (!ids.length) conv.forEach(m => Array.isArray(m.content) && m.content.forEach(b => ver(JSON.stringify(b)))); // si no, cualquier resultado
   return ids[0] || "";
 }
+
+// ---------------- Links automáticos ----------------
+// Orden: 1) catálogo de los cancioneros (spotify-catalogo.js), 2) ListenBrainz y 3) Wikidata (datos abiertos,
+// sin clave ni costo), 4) el asistente (opcional, con la clave de Claude, unos centavos por canción).
+const spNorm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, "").replace(/\([^)]*\)/g, " ")
+  .replace(/[^a-z0-9 ]/g, " ").replace(/\b(the|los|las|el|la|y|and|&)\b/g, " ").replace(/\s+/g, " ").trim();
+function spMismoArtista(a, b) {
+  const x = spNorm(a), y = spNorm(b); if (!x || !y) return true;
+  if (x.includes(y) || y.includes(x)) return true;
+  const wy = new Set(y.split(" ")); return x.split(" ").some(w => w.length > 3 && wy.has(w));
+}
+function spDelCatalogo(c) {
+  if (typeof SP_CATALOGO === "undefined") return "";
+  const t = spNorm(c.titulo); if (!t) return "";
+  const hit = SP_CATALOGO.find(([ti, ar, id, , int]) => id && spNorm(ti) === t && (spMismoArtista(ar, c.artista) || (int && spMismoArtista(int, c.artista))));
+  return hit ? hit[2] : "";
+}
+// ListenBrainz Labs (MetaBrainz): título + artista → ids de Spotify. De a 40 canciones por pedido.
+async function spDeListenBrainz(lista) {
+  const ids = [];
+  for (let i = 0; i < lista.length; i += 40) {
+    const lote = lista.slice(i, i + 40);
+    const r = await fetch("https://labs.api.listenbrainz.org/spotify-id-from-metadata/json", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lote.map(c => ({ artist_name: String(c.artista || "").split(/\s*[\/,]\s*(?!DC)/)[0], release_name: "", track_name: c.titulo }))) });
+    if (!r.ok) throw new Error("ListenBrainz " + r.status);
+    (await r.json()).forEach((x, j) => ids[i + j] = (x.spotify_track_ids || [])[0] || "");
+  }
+  return ids;
+}
+async function spDeWikidata(c) {
+  const q = String(c.titulo || "").replace(/[¿?¡!"“”]/g, "").trim(); if (!q || !c.artista) return "";
+  const ids = new Set();
+  for (const lang of ["es", "en"]) {
+    const r = await fetch(`https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(q)}&language=${lang}&uselang=${lang}&type=item&limit=25&format=json&origin=*`);
+    ((await r.json()).search || []).forEach(x => { if ([x.label, x.match?.text, ...(x.aliases || [])].some(l => spNorm(l) === spNorm(q))) ids.add(x.id); });
+  }
+  if (!ids.size) return "";
+  const sparql = `SELECT ?sp (GROUP_CONCAT(DISTINCT ?pl; separator="|") AS ?ps) WHERE { VALUES ?s { ${[...ids].map(i => "wd:" + i).join(" ")} } ?s wdt:P2207 ?sp.
+    OPTIONAL { { ?s wdt:P175 ?p } UNION { ?s wdt:P86 ?p } UNION { ?s wdt:P676 ?p } ?p rdfs:label ?pl. FILTER(LANG(?pl) IN ("es","en")) } } GROUP BY ?sp`;
+  const r = await fetch("https://query.wikidata.org/sparql?format=json&query=" + encodeURIComponent(sparql));
+  const filas = (await r.json()).results.bindings;
+  const ok = filas.find(b => (b.ps?.value || "").split("|").some(p => p && spMismoArtista(p, c.artista)));
+  return ok ? ok.sp.value : "";
+}
+SP.intentados = new Set();
+async function spAutoLink(c) {
+  if (c.spotify) return c.spotify;
+  let id = spDelCatalogo(c);
+  if (!id && c.artista) try { id = (await spDeListenBrainz([c]))[0]; } catch (e) { id = ""; }
+  if (!id) try { id = await spDeWikidata(c); } catch (e) { id = ""; }
+  return id;
+}
+// Al abrir una canción sin link: lo busca solo, una vez por sesión
+function spAutoAlVer(c, guardarC) {
+  if (c.spotify || SP.intentados.has(c.id)) return;
+  SP.intentados.add(c.id);
+  spAutoLink(c).then(id => { if (!id || c.spotify) return; c.spotify = id; guardarC(); if (tab === "canciones" && CN.vista === "ver" && CN.id === c.id) render(); });
+}
+// Completar todas las canciones guardadas que no tienen link
+async function spCompletarTodas(lista, guardarTodo, alAvanzar) {
+  const faltan = lista.filter(c => !c.spotify); let hallados = 0;
+  const poner = (c, id) => { if (id && !c.spotify) { c.spotify = id; hallados++; } };
+  faltan.forEach(c => poner(c, spDelCatalogo(c)));
+  const conArtista = faltan.filter(c => !c.spotify && c.artista);
+  if (conArtista.length) try { (await spDeListenBrainz(conArtista)).forEach((id, i) => poner(conArtista[i], id)); } catch (e) {}
+  for (const c of faltan) { if (!c.spotify) try { poner(c, await spDeWikidata(c)); } catch (e) {} alAvanzar?.(); }
+  if (hallados) guardarTodo();
+  return { hallados, faltan: faltan.filter(c => !c.spotify) };
+}
+
+// ---------------- Repertorio de tus cancioneros ----------------
+const SPR = { q: "", fuente: "", abierto: false };
+function spRepertorioHTML() {
+  if (typeof SP_CATALOGO === "undefined") return "";
+  const fuentes = [...new Set(SP_CATALOGO.map(x => x[3]))];
+  const q = spNorm(SPR.q);
+  const res = SP_CATALOGO.filter(x => (!SPR.fuente || x[3] === SPR.fuente) && (!q || spNorm(x[0] + " " + x[1]).includes(q)));
+  const con = SP_CATALOGO.filter(x => x[2]).length;
+  return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}De tus cancioneros <span class="n">${SP_CATALOGO.length}</span></div>
+  ${SPR.abierto ? `<p class="small muted" style="margin:-4px 0 12px">Canciones de los cancioneros de tu carpeta. ${con} ya tienen su link de Spotify y suenan directo; las demás se buscan solas cuando las agregás.</p>
+  <div class="sp-rep-filtros"><div class="ac-txt rf-buscar"><span class="muted">${ic("buscar", 16)}</span><input id="spRepQ" placeholder="Buscar canción o artista" value="${esc(SPR.q)}" autocomplete="off"></div>
+    <div class="pills" id="spRepF"><button data-f="" class="${!SPR.fuente ? "on" : ""}">Todos</button>${fuentes.map(f => `<button data-f="${esc(f)}" class="${SPR.fuente === f ? "on" : ""}">${esc(f)}</button>`).join("")}</div></div>
+  <div class="list sp-rep" id="spRepLista">${res.slice(0, 60).map((x, i) => `<div class="lrow sp-rep-fila"><span class="grow"><b>${esc(x[0])}</b><small class="muted">${esc([x[1], x[4] && "versión de " + x[4]].filter(Boolean).join(" · ") || x[3])}</small></span>
+      <span class="sp-rep-acc">${x[2] ? `<button class="btn sm" data-rep-play="${SP_CATALOGO.indexOf(x)}">${ic("play", 14)}Escuchar</button>` : ""}<button class="btn sm ghost" data-rep-add="${SP_CATALOGO.indexOf(x)}">${ic("mas", 14)}Agregar</button></span></div>`).join("")
+    || `<div class="muted small" style="padding:12px 4px">No hay canciones con ese nombre.</div>`}
+    ${res.length > 60 ? `<div class="muted small" style="padding:12px 4px">Y ${res.length - 60} más: escribí para filtrar.</div>` : ""}</div>` : ""}`;
+}
+function spRepertorioEnlazar(agregar) {
+  const cab = $("#spRepCab"); if (!cab) return;
+  cab.classList.toggle("abierto", SPR.abierto);
+  cab.onclick = () => { SPR.abierto = !SPR.abierto; render(); };
+  if (!SPR.abierto) return;
+  const q = $("#spRepQ"); q.oninput = () => { SPR.q = q.value; const pos = q.selectionStart; render(); const q2 = $("#spRepQ"); q2.focus(); q2.setSelectionRange(pos, pos); };
+  document.querySelectorAll("#spRepF [data-f]").forEach(b => b.onclick = () => { SPR.fuente = b.dataset.f; render(); });
+  document.querySelectorAll("[data-rep-play]").forEach(b => b.onclick = () => { const x = SP_CATALOGO[+b.dataset.repPlay]; spReproducir({ titulo: x[0], artista: x[4] || x[1], spotify: x[2] }); });
+  document.querySelectorAll("[data-rep-add]").forEach(b => b.onclick = () => { const x = SP_CATALOGO[+b.dataset.repAdd]; agregar({ titulo: x[0], artista: x[1] || x[4] || "", spotify: x[2] || "", fuente: x[3] }); });
+}

@@ -787,3 +787,14 @@ div.mp-det-k{margin-left:0}
 .mp-ok{color:var(--ok);display:grid}
 .mp-acc{margin-top:18px;gap:8px;flex-wrap:wrap}
 @media(max-width:899px){ .mp-wrap{grid-template-columns:1fr} .mp-panel{position:static;border-left:0;border-top:1px solid var(--line);padding:20px 0 0;scroll-margin-top:70px} }
+/* Repertorio de los cancioneros */
+.sp-rep-cab{cursor:pointer;user-select:none}
+.sp-rep-cab svg{transition:transform .15s;transform:rotate(-90deg)}
+.sp-rep-cab.abierto svg{transform:none}
+.sp-rep-filtros{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:8px}
+.sp-rep-filtros .rf-buscar{flex:1 1 240px}
+.sp-rep-fila{grid-template-columns:1fr auto;gap:12px}
+.sp-rep-fila .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sp-rep-fila b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-rep-fila small{font-size:12px}
+.sp-rep-acc{display:flex;gap:6px}

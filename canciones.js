@@ -390,18 +390,36 @@ function vistaCanciones(v) {
   if (CN.vista === "buscar" && typeof vistaBuscarCancion === "function") return vistaBuscarCancion(v);
   if (CN.vista === "ver") return cnVer(v);
   const lista = cnLista().slice().sort((a, b) => (b.editada || "").localeCompare(a.editada || ""));
+  const sinLink = lista.filter(c => !c.spotify).length;
   v.innerHTML = `
   <div class="page-head"><h1>Canciones</h1><p class="lead">Pegá el cifrado de una canción (de lacuerda.net, Cifra Club o donde sea) y la app separa acordes, letra y tablaturas, te dice la tonalidad, qué función cumple cada acorde y te la toca.</p></div>
   <div class="row" style="margin-bottom:20px">
     <button class="btn primary" id="cnNueva">${ic("mas", 16)}Pegar un cifrado</button>
     <button class="btn" id="cnBuscar">${ic("buscar", 16)}Buscar en internet</button>
+    ${sinLink ? `<button class="btn" id="cnSpTodas">${ic("play", 16)}Buscar links de Spotify (${sinLink})</button>` : ""}
   </div>
   ${lista.length ? `<div class="cn-lista">${lista.map(c => {
     const L = leerCancion(c.texto); const t = detectarTono(L.acordes);
     const semis = c.trans || 0; const tt = t ? { ...t, pc: (t.pc + semis + 12) % 12 } : null;
     return `<button class="cn-fila" data-cn="${c.id}"><span class="cn-fila-ic">${ic("nota", 18)}</span><span class="grow"><b>${esc(c.titulo || "Sin título")}</b><small>${esc(c.artista || "")}${c.artista ? " · " : ""}${new Set(L.acordes.map(a => a.txt)).size} acordes${L.tabs.length ? ` · ${L.tabs.length} tablatura${L.tabs.length > 1 ? "s" : ""}` : ""}${c.fuente?.tipo === "busqueda" ? " · de internet" : ""}</small></span><span class="cn-fila-t">${tt ? esc(nombreTono(tt)) : ""}</span>${ic("siguiente", 16)}</button>`;
   }).join("")}</div>`
-      : `<div class="empty">${ic("nota", 26)}<b>Todavía no hay canciones</b><span>Copiá el cifrado completo de una página de acordes, con tablaturas si tiene, y pegalo acá.</span></div>`}`;
+      : `<div class="empty">${ic("nota", 26)}<b>Todavía no hay canciones</b><span>Copiá el cifrado completo de una página de acordes, con tablaturas si tiene, y pegalo acá.</span></div>`}
+  ${typeof spRepertorioHTML === "function" ? spRepertorioHTML() : ""}`;
+  if (typeof spRepertorioEnlazar === "function") spRepertorioEnlazar(x => {
+    if (typeof iaLista === "function" && iaLista()) { AS.busq.q = [x.titulo, x.artista].filter(Boolean).join(", "); AS.busq.res = null; AS.busq.error = null; CN.vista = "buscar"; }
+    else { CN.borrador = { titulo: x.titulo, artista: x.artista, texto: "", spotify: x.spotify }; CN.id = null; CN.vista = "nueva"; }
+    render(); window.scrollTo(0, 0);
+  });
+  $("#cnSpTodas") && ($("#cnSpTodas").onclick = async ev => {
+    const b = ev.currentTarget; b.disabled = true; let n = 0;
+    const r = await spCompletarTodas(cnLista(), guardar, () => { b.textContent = `Buscando… ${++n} de ${sinLink}`; });
+    let ia = 0;
+    if (r.faltan.length && typeof iaLista === "function" && iaLista() && confirm(`Encontré ${r.hallados} de ${sinLink}. ¿Busco las ${r.faltan.length} que faltan con el asistente? Cuesta unos centavos de dólar por canción.`)) {
+      for (const c of r.faltan) { b.textContent = `Asistente… ${++ia} de ${r.faltan.length}`; try { const id = await spBuscarConIA(c); if (id) { c.spotify = id; guardar(); r.hallados++; } } catch (e) { break; } }
+    }
+    toast(r.hallados ? `Listo: ${r.hallados} de ${sinLink} canciones ya suenan con Spotify` : "No encontré links nuevos. Podés pegarlos a mano en cada canción.");
+    render();
+  });
   $("#cnNueva").onclick = () => { CN.borrador = { titulo: "", artista: "", texto: "" }; CN.id = null; CN.vista = "nueva"; render(); window.scrollTo(0, 0); };
   $("#cnBuscar").onclick = () => { CN.vista = "buscar"; render(); window.scrollTo(0, 0); };
   v.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { CN.id = b.dataset.cn; CN.vista = "ver"; CN.scroll = 0; render(); window.scrollTo(0, 0); });
@@ -423,7 +441,7 @@ function cnEditor(v) {
   <div class="small muted" id="cnPrevia" style="margin:8px 0 16px"></div>
   <div class="row"><button class="btn primary" id="cnGuardar">${ic("check", 16)}${c ? "Guardar cambios" : "Leer canción"}</button>${c ? `<button class="btn bad" id="cnBorrar">${ic("basura", 16)}Borrar</button>` : ""}</div>`;
   const previa = () => {
-    const txt = $("#cnTxt").value; CN.borrador = { titulo: $("#cnTit").value, artista: $("#cnArt").value, texto: txt };
+    const txt = $("#cnTxt").value; CN.borrador = { ...CN.borrador, titulo: $("#cnTit").value, artista: $("#cnArt").value, texto: txt };
     if (!txt.trim()) { $("#cnPrevia").textContent = ""; return; }
     const L = leerCancion(txt); const t = detectarTono(L.acordes);
     $("#cnPrevia").textContent = `Encontré ${L.acordes.length} acordes (${new Set(L.acordes.map(a => a.txt)).size} distintos), ${L.lineas.filter(o => o.t === "letra").length} renglones de letra${L.tabs.length ? `, ${L.tabs.length} tablaturas` : ""}${t ? ` · tonalidad probable: ${nombreTono(t)}` : ""}.`;
@@ -439,7 +457,7 @@ function cnEditor(v) {
     if (!leerCancion(txt).acordes.length) { toast("No encontré acordes en ese texto"); return; }
     const ahora = new Date().toISOString();
     if (c) Object.assign(c, { titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, editada: ahora });
-    else { const n = { id: uid(), titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "pegada" } }; cnLista().push(n); CN.id = n.id; }
+    else { const n = { id: uid(), titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "pegada" }, ...(CN.borrador?.spotify ? { spotify: CN.borrador.spotify } : {}) }; cnLista().push(n); CN.id = n.id; }
     guardar(); CN.borrador = null; CN.vista = "ver"; render(); window.scrollTo(0, 0);
   };
   $("#cnBorrar") && ($("#cnBorrar").onclick = () => {
@@ -560,7 +578,7 @@ function cnVer(v) {
   $("#cnScroll").onclick = () => {
     CN.scroll = CN.scroll ? 0 : CN.vel; $("#cnScroll").classList.toggle("sel", !!CN.scroll); cnAutoScroll(!!CN.scroll);
   };
-  spEnlazar(c, guardarC);
+  spEnlazar(c, guardarC); spAutoAlVer(c, guardarC);
   $("#cnTocar").onclick = () => {
     if (CN.sonando) { cnParar(); return; }
     tocarCancion(L.acordes.filter(a => a.pc !== undefined), trans); $("#cnTocar").innerHTML = `${ic("stop", 16)}Parar`;
