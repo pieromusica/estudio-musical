@@ -479,7 +479,14 @@ ul.puntos li::before{content:"";position:absolute;left:6px;top:20px;width:6px;he
 .entrar-f input{flex:1}
 .avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600}
 .cuenta-row{grid-template-columns:44px 1fr 0 70px}
-.cuenta[hidden],.streak[hidden]{display:none}
+.tag-prof{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:600;vertical-align:1px}
+.cm-row{grid-template-columns:44px 1fr auto;min-height:56px}
+.cm-row .t{display:flex;flex-direction:column;gap:2px}
+.cm-row .t small{font-size:12px}
+.cm-acc{display:flex;gap:6px;justify-content:flex-end}
+.cm-baja .avatar{background:var(--soft);color:var(--muted)}
+.cm-campos{display:flex;flex-direction:column;gap:8px;max-width:360px}
+.cuenta[hidden],.streak[hidden],#tabs button[hidden],.sheet-box button[hidden]{display:none}
 .top{gap:10px}
 .top-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .top-der{flex:none}
