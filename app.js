@@ -156,7 +156,7 @@ function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const EN_MAS = ["acordes", "bocetos", "niveles", "registro"];
+const EN_MAS = ["canciones", "acordes", "bocetos", "niveles", "registro"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -166,7 +166,7 @@ function irA(t) {
   if (t === "entrenar") t = db.ajustes.entrenar || "oido";
   if (ENTRENAR.includes(t)) db.ajustes.entrenar = t;
   if (t !== "partituras") pPausa();
-  if (t !== tab) { Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
+  if (t !== tab) { if (typeof cnParar === "function") cnParar(); Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
   tab = t; marcarNav();
   window.scrollTo(0, 0); render();
 }
@@ -183,10 +183,10 @@ function cabeceraEntrenar(sub) {
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-ent]"); if (b && b.dataset.ent !== tab) irA(b.dataset.ent); });
 function render() {
-  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector));
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver"));
   v.dataset.vista = tab;
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
