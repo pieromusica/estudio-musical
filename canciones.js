@@ -514,8 +514,10 @@ function cnVer(v) {
     return `<button class="cn-chip" data-chip="${esc(u.orig)}" title="${esc(u.fn?.txt || "")}">${CN.inst === "guitarra" && vz ? svgDiagrama(vz.v, vz.raiz, grDe, { chico: true }) : ""}<b>${esc(nom)}</b>${u.rom ? `<span>${esc(u.rom)}</span>` : ""}</button>`;
   }).join("")}</div>
 
+  ${spPanelHTML(c)}
   <div class="cn-acciones">
-    <button class="btn primary" data-cnplay="Tocar los acordes" id="cnTocar">${ic("play", 16)}Tocar los acordes</button>
+    ${spBotonHTML(c)}${c.spotify ? `<button class="btn ghost sm" id="spCambiar" aria-label="Cambiar la canción de Spotify" title="Cambiar la canción de Spotify">${ic("enlace", 16)}</button>` : ""}
+    <button class="btn" data-cnplay="Tocar los acordes" id="cnTocar">${ic("play", 16)}Tocar los acordes</button>
     <button class="btn ${CN.scroll ? "sel" : ""}" id="cnScroll">${ic("flechaAbajo", 16)}Desplazar solo</button>
     ${segHTML("vel", [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"]], String(CN.vel))}
     ${segHTML("inst", [["guitarra", "Guitarra"], ["piano", "Piano"]], CN.inst)}
@@ -558,6 +560,7 @@ function cnVer(v) {
   $("#cnScroll").onclick = () => {
     CN.scroll = CN.scroll ? 0 : CN.vel; $("#cnScroll").classList.toggle("sel", !!CN.scroll); cnAutoScroll(!!CN.scroll);
   };
+  spEnlazar(c, guardarC);
   $("#cnTocar").onclick = () => {
     if (CN.sonando) { cnParar(); return; }
     tocarCancion(L.acordes.filter(a => a.pc !== undefined), trans); $("#cnTocar").innerHTML = `${ic("stop", 16)}Parar`;

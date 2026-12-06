@@ -233,7 +233,7 @@ const HERR_CANCION = {
   description: "Entrega el resultado final de la búsqueda de la canción. Llamala una sola vez, al terminar de comparar las versiones.",
   input_schema: {
     type: "object", additionalProperties: false,
-    required: ["titulo", "artista", "anio", "disco", "tonalidad", "capo", "compas", "estructura", "versiones", "version_elegida", "razon", "recursos", "letra_url", "notas"],
+    required: ["titulo", "artista", "anio", "disco", "tonalidad", "capo", "compas", "estructura", "versiones", "version_elegida", "razon", "recursos", "letra_url", "spotify_url", "notas"],
     properties: {
       titulo: { type: "string" }, artista: { type: "string" }, anio: { type: "string", description: "Año de la grabación original, o vacío" },
       disco: { type: "string", description: "Disco de la grabación original, o vacío" },
@@ -252,6 +252,7 @@ const HERR_CANCION = {
       razon: { type: "string", description: "Por qué esa versión es la más fiel a la grabación original" },
       recursos: { type: "array", items: { type: "string" }, description: "Riffs, punteos, afinación, técnicas o datos útiles para tocarla. Sin letra." },
       letra_url: { type: "string", description: "Enlace a una página con la letra, o vacío" },
+      spotify_url: { type: "string", description: "Enlace open.spotify.com/track/… de la grabación original, o vacío" },
       notas: { type: "string", description: "Cualquier aclaración: dudas, partes que no se pudieron confirmar" },
     },
   },
@@ -263,7 +264,8 @@ async function cnBuscarWeb(q) {
 2. Buscá datos de la grabación original: año, disco, tonalidad real, si hay capo o afinación distinta.
 3. Compará las versiones entre sí y con esos datos: tonalidad, acordes de cada parte, estructura. Elegí la más fiel a la grabación original y explicá por qué.
 4. No copies la letra: sólo acordes, estructura, riffs y datos para tocarla.
-5. Al final llamá a la herramienta entregar_resultado con todo.`;
+5. Si aparece, anotá el link de Spotify (open.spotify.com/track/…) de la grabación original.
+6. Al final llamá a la herramienta entregar_resultado con todo.`;
   try {
     const r = await iaPedir({ system: iaSistema(), messages: [{ role: "user", content: pedido }], tools: [...herramientasWeb(6, 6), HERR_CANCION], effort: "high", max_tokens: 16000 });
     const uso = r.conv.flatMap(m => Array.isArray(m.content) ? m.content : []).find(b => b.type === "tool_use" && b.name === "entregar_resultado");
@@ -309,7 +311,7 @@ function vistaBuscarCancion(v) {
   if (B.cargando) { const t = setInterval(() => { const s = $("#cbSeg"); if (!s || !AS.busq.cargando) return clearInterval(t); s.textContent = `${Math.round((Date.now() - B.inicio) / 1000)} s · suele tardar entre 30 segundos y 2 minutos.`; }, 1000); }
   $("#cbGuardar") && ($("#cbGuardar").onclick = () => {
     const ahora = new Date().toISOString();
-    const n = { id: uid(), titulo: R.titulo, artista: R.artista, texto: textoDesdeBusqueda(R), trans: 0, capo: null, creada: ahora, editada: ahora,
+    const n = { id: uid(), titulo: R.titulo, artista: R.artista, texto: textoDesdeBusqueda(R), trans: 0, capo: null, creada: ahora, editada: ahora, ...(spotifyId(R.spotify_url) ? { spotify: spotifyId(R.spotify_url) } : {}),
       fuente: { tipo: "busqueda", consulta: B.q, anio: R.anio, disco: R.disco, capo: R.capo, versiones: R.versiones, elegida: R.version_elegida, razon: R.razon, recursos: R.recursos, letra: R.letra_url, notas: R.notas } };
     cnLista().push(n); guardar(); CN.id = n.id; CN.vista = "ver"; AS.busq.res = null; render(); window.scrollTo(0, 0); toast("Canción guardada");
   });
