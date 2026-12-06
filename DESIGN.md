@@ -34,8 +34,15 @@ Personalidad: **clara, ordenada, silenciosa**. La app es un cuaderno de estudio,
 - Sombras: solo para elementos flotantes (avisos), `0 8px 24px rgb(0 0 0 / .08)`.
 
 ## Componentes
-- **Navegación:** en compu, barra lateral gris de 232 px; el ítem activo es una píldora azul con texto blanco. En celu, barra inferior blanca y el activo en azul.
+- **Navegación:** en compu, barra lateral gris de 232 px con tres grupos (Practicar, Estudiar, Progreso; rótulos de 11 px en mayúsculas grises); el ítem activo es una píldora azul con texto blanco. En celu, barra inferior blanca con 5 ítems (Hoy, Entrenar, Partituras, Libros, Más) y el activo en azul; "Más" abre una hoja desde abajo con el resto.
+- **Secciones con subsecciones** (Entrenar: Oído | Ritmo): pestañas internas con ícono arriba de todo.
 - **Pestañas internas:** texto gris, la activa en azul con subrayado de 2 px.
 - **Botón primario:** azul lleno, texto blanco. **Secundario:** blanco con borde.
 - **Check:** círculo de 20 px con borde gris; hecho = tilde azul y texto tachado gris.
 - **Encabezado de sección:** chevron + título en negrita, como "Pendientes / Hechos".
+- **Selector compacto (pills):** grupo gris claro; la opción activa es blanca con texto azul y sombra mínima. Para opciones cortas (tonalidad, compás, instrumento).
+- **Fila de ejemplo para escuchar:** borde fino, botón redondo de play a la izquierda, barra de progreso de 2 px abajo mientras suena.
+- **Cifras grandes:** nombre de acorde 40/600, porcentaje de ritmo 40/300.
+- **Diagramas** (acordes, diapasón, teclado): líneas grises, puntos negros, la fundamental siempre en azul de acento.
+- **Vacíos:** recuadro con borde punteado, ícono de línea, título y una frase que dice qué hacer.
+- **Excepción:** la Cascada usa fondo oscuro, sólo dentro de su lienzo.

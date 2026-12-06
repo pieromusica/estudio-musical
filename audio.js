@@ -14,14 +14,23 @@ const Sonido = (() => {
   const freq = m => 440 * Math.pow(2, (m - 69) / 12);
 
   // Sonido tipo "piano eléctrico" simple: dos osciladores + envolvente
-  function nota(midi, t, dur = 1, vel = 0.35) {
+  // Bus detenible: todo lo que se programa en un bus se puede cortar de golpe (ej. al cambiar de ejemplo)
+  let busActual = null;
+  function bus() {
+    const c = ac(); const g = c.createGain(); g.connect(master);
+    const b = { out: g, stop() { try { g.gain.setTargetAtTime(0.0001, c.currentTime, 0.02); setTimeout(() => g.disconnect(), 300); } catch (e) {} } };
+    return b;
+  }
+  function nuevoBus() { busActual?.stop(); busActual = bus(); return busActual; }
+  function callar() { busActual?.stop(); busActual = null; }
+  function nota(midi, t, dur = 1, vel = 0.35, dest = null) {
     const c = ac();
     const g = c.createGain();
     const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2200 + midi * 10;
     const o1 = c.createOscillator(); o1.type = "triangle"; o1.frequency.value = freq(midi);
     const o2 = c.createOscillator(); o2.type = "sine"; o2.frequency.value = freq(midi) * 2;
     const g2 = c.createGain(); g2.gain.value = 0.25;
-    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(master);
+    o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); f.connect(dest || master);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vel, t + 0.01);
     g.gain.exponentialRampToValueAtTime(vel * 0.4, t + 0.3);
@@ -33,11 +42,21 @@ const Sonido = (() => {
     midis.forEach((m, i) => nota(m, arpegio ? t0 + i * gap : t0, dur, midis.length > 3 && !arpegio ? 0.22 : 0.35));
     return (arpegio ? midis.length * gap : 0) + dur;
   }
-  function click(t, acento) {
+  function click(t, acento, dest = null, vol = 0.25) {
     const c = ac(); const o = c.createOscillator(); const g = c.createGain();
     o.frequency.value = acento ? 1500 : 1000; o.type = "square";
-    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + 0.06);
+  }
+  // Golpe tipo "wood block" para leer ritmo
+  function golpe(t, dur = 0.12, dest = null, vel = 0.5, alto = false) {
+    const c = ac(); const o = c.createOscillator(); const g = c.createGain(); const f = c.createBiquadFilter();
+    o.type = "sine"; o.frequency.setValueAtTime(alto ? 1250 : 880, t); o.frequency.exponentialRampToValueAtTime(alto ? 900 : 620, t + 0.05);
+    f.type = "bandpass"; f.frequency.value = alto ? 1100 : 800; f.Q.value = 2;
+    const sus = Math.min(0.6, Math.max(0.06, dur));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vel, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(vel * 0.25, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + sus);
+    o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + sus + 0.05);
   }
   function campana() {
     const t = ac().currentTime + 0.02;
@@ -123,11 +142,11 @@ const Sonido = (() => {
     if (a.bajoPc !== null) { v[0] = 36 + a.bajoPc; if (v[0] < 36) v[0] += 12; }
     return v;
   }
-  function tocarProgresion(lista, bpm = 80, pulsosPorAcorde = 4) {
+  function tocarProgresion(lista, bpm = 80, pulsosPorAcorde = 4, dest = null) {
     const seg = 60 / bpm * pulsosPorAcorde;
     lista.forEach((a, i) => {
       const t = ac().currentTime + 0.05 + i * seg;
-      midisDeAcorde(a).forEach(m => nota(m, t, seg * 0.9, 0.2));
+      midisDeAcorde(a).forEach(m => nota(m, t, seg * 0.9, 0.2, dest));
     });
     return lista.length * seg;
   }
@@ -152,7 +171,7 @@ const Sonido = (() => {
     h.o1.stop(t + 0.6); h.o2.stop(t + 0.6);
   }
 
-  return { ac, nota, notaOn, notaOff, tocar, campana, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
+  return { ac, nota, notaOn, notaOff, tocar, campana, click, golpe, bus, nuevoBus, callar, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
     NOMBRES, LATINO, INTERVALOS, NOMBRE_INTERVALO, ACORDES, NOMBRE_ACORDE, ESCALAS, NOMBRE_ESCALA, GRADOS,
     parseAcorde, midisDeAcorde, tocarProgresion, voicing };
 })();

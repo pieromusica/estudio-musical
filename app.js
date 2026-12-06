@@ -38,6 +38,8 @@ function cargar() {
   try { const d = JSON.parse(localStorage.getItem(CLAVE)); if (d && d.schema) return d; } catch (e) {}
   return dbVacia();
 }
+// Migraciones suaves para datos viejos
+db.libros ||= {}; db.ajustes ||= {};
 function guardar() { localStorage.setItem(CLAVE, JSON.stringify(db)); pintarRacha(); }
 const yo = () => db.usuarios.find(u => u.id === db.usuarioActual);
 const miProgreso = () => (db.progreso[db.usuarioActual] ||= Object.fromEntries(AREAS.map(a => [a.id, { nivel: 1, puntos: 0, historial: [] }])));
@@ -153,16 +155,38 @@ function completarBloque(saltar = false) {
 //  VISTAS
 // =====================================================================
 let tab = "hoy";
-document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => irA(b.dataset.tab));
+const ENTRENAR = ["oido", "ritmo"];
+const EN_MAS = ["acordes", "bocetos", "niveles", "registro"];
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
+function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
+function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
+document.querySelectorAll("#sheetMas [data-cerrar]").forEach(b => b.onclick = cerrarMas);
+document.querySelectorAll("#sheetMas [data-ir]").forEach(b => b.onclick = () => { cerrarMas(); irA(b.dataset.ir); });
 function irA(t) {
+  if (t === "entrenar") t = db.ajustes.entrenar || "oido";
+  if (ENTRENAR.includes(t)) db.ajustes.entrenar = t;
   if (t !== "partituras") pPausa();
-  tab = t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  if (t !== tab) { Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
+  tab = t; marcarNav();
   window.scrollTo(0, 0); render();
 }
+function marcarNav() {
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const d = b.dataset.tab;
+    b.classList.toggle("active", d === tab || (d === "entrenar" && ENTRENAR.includes(tab)));
+    b.classList.toggle("m-active", d === "mas" && EN_MAS.includes(tab));
+  });
+}
+// Encabezado compartido de Entrenar: Oído | Ritmo
+function cabeceraEntrenar(sub) {
+  return `<div class="seg seg-top">${[["oido", "Oído", "oido"], ["ritmo", "Ritmo", "ritmo"]].map(([k, t, i]) => `<button data-ent="${k}" class="${k === sub ? "on" : ""}">${ic(i, 16)}${t}</button>`).join("")}</div>`;
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("[data-ent]"); if (b && b.dataset.ent !== tab) irA(b.dataset.ent); });
 function render() {
-  const v = $("#view"); v.classList.toggle("wide", tab === "partituras");
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector));
+  v.dataset.vista = tab;
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, partituras: vistaPartituras, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, bocetos: vistaBocetos, registro: vistaRegistro })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -243,6 +267,9 @@ function vistaHoy(v) {
   ${listos.length ? `<div class="sec-head" data-sec="hechos">${ic("chevron")}Hechos <span class="n">${listos.length}</span></div>
   <div class="list">${listos.map(([x, i]) => fila(x, i)).join("")}</div>` : ""}
 
+  <div class="sec-head" data-sec="mas">${ic("chevron")}Más para hoy</div>
+  <div class="list">${masParaHoy()}</div>
+
   <div class="sec-head">${ic("chevron")}Tareas <span class="n">${tareas.length}</span></div>
   <div class="list">
     ${tareas.map(t => `<label class="lrow ${t.area ? "area-" + t.area : ""}" style="margin:0;color:inherit;cursor:pointer"><input type="checkbox" data-tarea="${t.id}" style="width:18px;height:18px">
@@ -265,6 +292,12 @@ function vistaHoy(v) {
   <div class="row" style="margin-top:20px"><span class="grow muted small">¿Practicaste fuera de la rutina?</span><button class="btn sm" id="hLibre">${ic("mas", 16)}Registrar práctica libre</button></div>
   `;
   document.querySelectorAll("[data-sec]").forEach(h => h.onclick = () => { h.classList.toggle("cerrado"); let n = h.nextElementSibling; while (n && !n.classList.contains("sec-head") && n.tagName !== "H2") { n.style.display = h.classList.contains("cerrado") ? "none" : ""; n = n.nextElementSibling; } });
+  document.querySelectorAll("[data-hoy]").forEach(x => x.onclick = () => {
+    const [k, a, b] = x.dataset.hoy.split("|");
+    if (k === "ritmo") irA("ritmo");
+    if (k === "libro") { b ? abrirCap(a, b) : (L.libro = a, L.cap = null); irA("libros"); }
+    if (k === "acorde") { AC.modo = "buscar"; AC.raiz = +a; AC.tipo = b; AC.bajo = null; irA("acordes"); }
+  });
   document.querySelectorAll("[data-inst]").forEach(x => x.onclick = () => { if (x.dataset.inst === r.instrumento) return; db.ajustes.instrumentoHoy = x.dataset.inst; rehacerRutina(); });
   $("#tNueva").onkeydown = e => { if (e.key === "Enter") agregarTarea(); };
   $("#tArea").onchange = () => $("#tNueva").focus();
@@ -297,6 +330,19 @@ function vistaHoy(v) {
     if (a && area(a)) sumarPunto(a);
     guardar(); render();
   };
+}
+function masParaHoy() {
+  const R = estRitmo(); const N = NIVELES_RITMO[R.nivel - 1]; const mejorR = R.mejores[`${R.nivel}|${N.compuesto ? "6/8" : R.compas}|${R.num}`];
+  const ult = LIBROS.map(l => ({ l, e: estLibro(l.id) })).filter(x => x.e.ultimo).sort((a, b) => (b.e.ultimoFecha || "").localeCompare(a.e.ultimoFecha || ""))[0];
+  let libro, cap;
+  if (ult) { libro = ult.l; const caps = capsDe(libro); const i = caps.findIndex(c => c.id === ult.e.ultimo); cap = ult.e.caps[ult.e.ultimo]?.estudiado && caps[i + 1] ? caps[i + 1] : caps[i]; }
+  else { libro = LIBROS[0]; cap = capsDe(libro)[0]; }
+  const dia = diaNumero(); const TIPOS_DIA = ["maj7", "m7", "7", "m7b5", "9", "m9", "6", "add9", "sus4", "7sus4", "dim7", "13", "maj9", "m6"];
+  const rz = (dia * 5) % 12, tp = TIPOS_DIA[dia % TIPOS_DIA.length];
+  return `
+  <button class="lrow lrow-btn area-teoria" data-hoy="ritmo"><span class="hoy-ic">${ic("ritmo", 16)}</span><span class="t">Lectura rítmica <span class="mini muted">· ${esc(N.t)}, ejercicio ${R.num}</span></span><span class="tag"><span class="dot"></span>Teoría</span><span class="num">${mejorR !== undefined ? mejorR + "%" : "5 min"}</span></button>
+  <button class="lrow lrow-btn area-${cap.area}" data-hoy="libro|${libro.id}|${cap.id}"><span class="hoy-ic">${ic("libros", 16)}</span><span class="t">${ult ? "Seguir leyendo" : "Empezar a leer"}: ${esc(cap.t)} <span class="mini muted">· ${esc(libro.titulo)}</span></span><span class="tag"><span class="dot"></span>${area(cap.area).nombre}</span><span class="num">15 min</span></button>
+  <button class="lrow lrow-btn area-armonia" data-hoy="acorde|${rz}|${tp}"><span class="hoy-ic">${ic("acordes", 16)}</span><span class="t">Acorde del día: ${nombreAc(rz, tp)} <span class="mini muted">· tocalo en 3 posiciones</span></span><span class="tag"><span class="dot"></span>Armonía</span><span class="num">5 min</span></button>`;
 }
 function rehacerRutina() {
   const r = db.rutinaHoy; const empezada = r && r.bloques.some(b => b.completado || b.restante !== null);
@@ -350,26 +396,25 @@ function vistaOido(v) {
   if (!O.nivel || O.nivel > nivelOido) O.nivel = nivelOido;
   const juego = PLAN.oido[O.nivel].juego; const pr = precisionOido(O.nivel);
   v.innerHTML = `
-  <h1>Entrenamiento auditivo</h1>
-  <div class="card">
-    <div class="row"><label style="margin:0">Nivel</label>
-      <select id="oNivel" style="width:auto">${NIVELES.filter(n => n.n <= nivelOido).map(n => `<option value="${n.n}" ${n.n === O.nivel ? "selected" : ""}>${n.n} · ${tituloJuego(PLAN.oido[n.n].juego.tipo)}</option>`).join("")}</select>
-      ${juego.tipo === "intervalos" ? `<div class="seg">${[["asc","↑ Asc"],["desc","↓ Desc"],["arm","Juntas"]].map(([k, l]) => `<button data-modo="${k}" class="${O.modo === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
-    </div>
-    <div class="muted small" style="margin-top:8px" id="oStats">Sesión: ${O.aciertos}/${O.total} · Últimos 20 del nivel: ${pr.pct}% (${pr.n}) ${O.nivel === nivelOido ? "· meta para subir: 80%" : ""}</div>
+  ${cabeceraEntrenar("oido")}
+  <div class="page-head"><h1>Entrenamiento auditivo</h1><p class="lead">Intervalos, acordes, escalas y progresiones según tu nivel de oído.</p></div>
+  <div class="row oido-ctl"><span class="small muted">Nivel</span>
+    <select id="oNivel" style="width:auto">${NIVELES.filter(n => n.n <= nivelOido).map(n => `<option value="${n.n}" ${n.n === O.nivel ? "selected" : ""}>${n.n} · ${tituloJuego(PLAN.oido[n.n].juego.tipo)}</option>`).join("")}</select>
+    ${juego.tipo === "intervalos" ? `<div class="pills">${[["asc","Ascendente"],["desc","Descendente"],["arm","Juntas"]].map(([k, l]) => `<button data-modo="${k}" class="${O.modo === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""}
   </div>
-  <div class="card" style="text-align:center">
+  <div class="oido-stats" id="oStats">${statsOido(pr, nivelOido)}</div>
+  <div class="widget oido-juego">
     <h3>${tituloJuego(juego.tipo)}</h3>
     <p class="muted small">${ayudaJuego(juego.tipo)}</p>
-    <div class="row" style="justify-content:center">
-      <button class="btn primary" id="oNueva">${O.pregunta ? "Siguiente" : ic("play") + "Empezar"}</button>
-      <button class="btn" id="oRepetir" ${O.pregunta ? "" : "disabled"}>${ic("repetir")}Repetir</button>
-      ${juego.tipo !== "progresiones" ? `<button class="btn" id="oRef" ${O.pregunta ? "" : "disabled"}>${ic("diana")}Tónica</button>` : ""}
+    <div class="row" style="justify-content:center;margin-top:12px">
+      <button class="btn primary" id="oNueva">${O.pregunta ? ic("saltar", 16) + "Siguiente" : ic("play", 16) + "Empezar"}</button>
+      <button class="btn" id="oRepetir" ${O.pregunta ? "" : "disabled"}>${ic("repetir", 16)}Repetir</button>
+      ${juego.tipo !== "progresiones" ? `<button class="btn" id="oRef" ${O.pregunta ? "" : "disabled"}>${ic("diana", 16)}Tónica</button>` : ""}
     </div>
     <div class="opts" id="oOpts">${juego.set.map(k => `<button class="btn" data-r="${esc(k)}" ${O.pregunta ? "" : "disabled"}>${esc(etiqueta(juego.tipo, k))}</button>`).join("")}</div>
     <p id="oFeedback" style="min-height:24px;margin-top:12px"></p>
   </div>
-  <div class="card small muted">Consejo: antes de responder, cantá lo que escuchaste. Si fallás, tocá la opción correcta en tu instrumento.</div>`;
+  <p class="small muted" style="margin-top:14px">Consejo: antes de responder, cantá lo que escuchaste. Si fallás, tocá la opción correcta en tu instrumento.</p>`;
 
   $("#oNivel").onchange = e => { O.nivel = +e.target.value; O.pregunta = null; render(); };
   document.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => { O.modo = b.dataset.modo; O.pregunta = null; render(); });
@@ -377,6 +422,9 @@ function vistaOido(v) {
   $("#oRepetir").onclick = reproducir;
   $("#oRef") && ($("#oRef").onclick = () => Sonido.tocar([O.pregunta.tonica], { dur: 1 }));
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => responder(b.dataset.r, b));
+}
+function statsOido(pr, nivelOido) {
+  return `<div><b>${O.aciertos}/${O.total}</b><span>en esta sesión</span></div><div><b>${pr.pct}%</b><span>últimos 20 del nivel (${pr.n})</span></div>${O.nivel === nivelOido ? `<div><b>80%</b><span>meta para subir</span></div>` : ""}`;
 }
 const tituloJuego = t => ({ intervalos: "Intervalos", acordes: "Calidad de acordes", escalas: "Escalas y modos", progresiones: "Progresiones" }[t]);
 const ayudaJuego = t => ({ intervalos: "Escuchá dos notas y decí qué intervalo es.", acordes: "Escuchá el acorde (arpegiado y después junto) y decí su calidad.", escalas: "Escuchá la escala completa y decí cuál es.", progresiones: "Escuchá 4 acordes en tonalidad mayor y elegí la progresión." }[t]);
@@ -420,7 +468,7 @@ function responder(r, boton) {
   boton.classList.add(ok ? "right" : "wrong");
   if (!ok) document.querySelector(`[data-r="${CSS.escape(q.k)}"]`)?.classList.add("right");
   const ref = q.tipo === "intervalos" && REF_INTERVALOS[q.k] ? ` · Referencia: <i>${esc(REF_INTERVALOS[q.k])}</i>` : "";
-  const pr = precisionOido(O.nivel); $("#oStats").textContent = `Sesión: ${O.aciertos}/${O.total} · Últimos 20 del nivel: ${pr.pct}% (${pr.n})`;
+  const pr = precisionOido(O.nivel); $("#oStats").innerHTML = statsOido(pr, miProgreso().oido.nivel);
   $("#oFeedback").innerHTML = (ok ? `<b style="color:var(--ok)">¡Bien!</b>` : `<span style="color:var(--bad)">Era</span> <b>${esc(etiqueta(q.tipo, q.k))}</b>`) + ref;
 }
 
@@ -434,21 +482,24 @@ const ESTADOS = { idea: "Idea", desarrollo: "En desarrollo", terminado: "Termina
 function vistaBocetos(v) {
   if (editando) return vistaEditor(v);
   const mis = db.bocetos.filter(b => b.usuarioId === db.usuarioActual);
+  const dm = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   v.innerHTML = `
-  <div class="row"><h1 class="grow">Bocetos</h1><button class="btn primary" id="bNuevo">+ Nuevo</button></div>
-  <p class="muted small">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p>
-  ${mis.length ? mis.map(b => `<div class="card" data-abrir="${b.id}" style="cursor:pointer">
-    <div class="row"><b class="grow">${esc(b.titulo || "Sin título")}</b><span class="chip">${ESTADOS[b.estado]}</span></div>
-    <div class="muted small">${esc(b.tonalidad)} · ${b.tempo} bpm · ${esc(b.compas)} · editado ${b.editado.slice(0, 10)}</div>
-    ${b.acordes ? `<div class="chordline small" style="margin-top:6px">${esc(b.acordes.split("\n")[0].slice(0, 80))}</div>` : ""}
-  </div>`).join("") : `<div class="card muted">Todavía no hay bocetos. Tocá "+ Nuevo" para guardar tu primera idea.</div>`}`;
+  <div class="page-head row" style="align-items:flex-start"><div class="grow"><h1>Bocetos</h1><p class="lead">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p></div>
+    <button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div>
+  ${mis.length ? `<div class="lhead"><span></span><span>Boceto</span><span class="c3">Estado</span><span style="text-align:right">Editado</span></div>
+  <div class="list">${mis.map(b => `<button class="lrow lrow-btn" data-abrir="${b.id}">
+    <span class="boc-ic">${ic("bocetos", 16)}</span>
+    <span class="t boc-t"><span>${esc(b.titulo || "Sin título")}</span><span class="boc-sub">${b.acordes ? `<span class="chordline">${esc(b.acordes.split("\n")[0].slice(0, 60))}</span>` : `${esc(b.tonalidad)} · ${b.tempo} bpm · ${esc(b.compas)}`}</span></span>
+    <span class="tag"><span class="est est-${b.estado}"></span>${ESTADOS[b.estado]}</span>
+    <span class="num">${dm(b.editado)}</span></button>`).join("")}</div>`
+  : `<div class="empty">${ic("bocetos", 26)}<b>Todavía no hay bocetos</b><p>Guardá acá tu primera idea: una progresión, un motivo o una frase de letra. Desde los libros y el buscador de acordes también se crean bocetos.</p></div>`}`;
   $("#bNuevo").onclick = () => { editando = nuevoBoceto(); render(); };
   document.querySelectorAll("[data-abrir]").forEach(c => c.onclick = () => { editando = c.dataset.abrir; render(); });
 }
 function vistaEditor(v) {
   const b = db.bocetos.find(x => x.id === editando); if (!b) { editando = null; return render(); }
   v.innerHTML = `
-  <div class="row"><button class="btn sm" id="eVolver">← Bocetos</button><span class="grow"></span><button class="btn sm bad" id="eBorrar">Borrar</button></div>
+  <div class="row" style="margin-bottom:8px"><button class="back" id="eVolver">${ic("atras", 16)}Bocetos</button><span class="grow"></span><button class="btn sm ghost" id="eBorrar">${ic("basura", 16)}Borrar</button></div>
   <div class="card">
     <label>Título</label><input id="eTitulo" value="${esc(b.titulo)}" placeholder="Ej: balada en La menor">
     <div class="row">
@@ -530,6 +581,9 @@ function vistaRegistro(v) {
   const porArea = Object.fromEntries(AREAS.map(a => [a.id, 0]));
   ses.forEach(s => s.bloques.forEach(b => porArea[b.area] = (porArea[b.area] || 0) + b.minutos));
   const maxArea = Math.max(1, ...Object.values(porArea));
+  const semana = (() => { let m = 0; const d = new Date(); for (let i = 0; i < 7; i++) { m += minutosPorDia()[hoyISO(d)] || 0; d.setDate(d.getDate() - 1); } return m; })();
+  const TIPOS = { rutina: "Rutina", libre: "Práctica libre", libro: "Libro", ritmo: "Ritmo" };
+  const dia = f => { const d = new Date(f + "T12:00"); return d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" }); };
   const mpd = minutosPorDia();
   // Calendario de 12 semanas que termina hoy
   const dias = []; const d = new Date(); d.setDate(d.getDate() - 77 - ((d.getDay() + 6) % 7)); const hoyK = hoyISO();
@@ -539,6 +593,7 @@ function vistaRegistro(v) {
   <div class="stats">
     <div class="stat"><b>${racha()}</b><span class="small muted">días de racha</span></div>
     <div class="stat"><b>${mejorRacha()}</b><span class="small muted">mejor racha</span></div>
+    <div class="stat"><b>${semana}</b><span class="small muted">min en 7 días</span></div>
     <div class="stat"><b>${Math.round(total / 6) / 10}</b><span class="small muted">horas totales</span></div>
   </div>
   <h2>Últimas 12 semanas</h2>
@@ -548,9 +603,12 @@ function vistaRegistro(v) {
     <div class="bar"><i style="width:${100 * porArea[a.id] / maxArea}%"></i></div></div>`).join("")}
     <div class="muted small" style="margin-top:6px">Si un área queda muy atrás, es la que está frenando tu nivel general.</div></div>
   <h2>Sesiones</h2>
-  ${ses.length ? ses.slice(0, 40).map(s => `<div class="card" style="padding:10px 14px"><div class="row"><b class="grow">${s.fecha}</b>${s.animo !== null && s.animo !== undefined ? `<span class="chip">${ANIMOS[s.animo]}</span>` : ""}<span class="chip">${s.tipo}</span><span>${s.minutos} min</span></div>
-    ${s.bloques.length ? `<div class="small muted">${s.bloques.map(b => `${area(b.area)?.nombre}: ${esc(b.titulo)}${b.completado ? "" : " (parcial)"}`).join(" · ")}</div>` : ""}
-    ${s.notas ? `<div class="small" style="margin-top:4px">${esc(s.notas)}</div>` : ""}</div>`).join("") : `<div class="card muted">Todavía no hay sesiones. Arrancá hoy con la rutina.</div>`}
+  ${ses.length ? `<div class="list">${ses.slice(0, 40).map(s => `<div class="ses-row">
+    <span class="ses-d">${dia(s.fecha)}</span>
+    <span class="ses-m"><b>${TIPOS[s.tipo] || esc(s.tipo)}</b>${s.animo !== null && s.animo !== undefined ? ` <span class="chip">${ANIMOS[s.animo]}</span>` : ""}
+      ${s.bloques.length ? `<span class="small muted">${s.bloques.map(b => `${esc(b.titulo)}${b.completado ? "" : " (parcial)"}`).join(" · ")}</span>` : ""}
+      ${s.notas ? `<span class="small">${esc(s.notas)}</span>` : ""}</span>
+    <span class="num">${s.minutos} min</span></div>`).join("")}</div>` : `<div class="empty">${ic("registro", 26)}<b>Todavía no hay sesiones</b><p>Arrancá hoy con la rutina: cada bloque, capítulo de libro o ejercicio de ritmo queda anotado acá.</p></div>`}
   <h2>Tus datos</h2>
   <div class="card"><p class="small muted">Todo se guarda en este dispositivo (no se sube a ningún lado). Para pasar tu progreso del celu a la compu, exportá y después importá el archivo.</p>
     <div class="row"><button class="btn" id="rExport">${ic("bajar")}Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">${ic("subir")}Importar<input type="file" id="rImport" accept="application/json" hidden></label>
