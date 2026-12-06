@@ -159,7 +159,7 @@ function completarBloque(saltar = false) {
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
 const ASISTENTE = ["asistente", "componer"];
-const EN_MAS = ["asistente", "componer", "mapa", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
+const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -186,13 +186,13 @@ function cabeceraEntrenar(sub) {
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-ent]"); if (b && b.dataset.ent !== tab) irA(b.dataset.ent); });
 function render() {
-  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver") || tab === "mapa");
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && CN.vista === "ver") || tab === "mapa" || tab === "cursos");
   v.dataset.vista = tab;
   if (!cuentaActiva()) return vistaEntrar(v);
   if (pideClaveMaestra()) return vistaClaveMaestra(v);
   if (tab === "cuentas" && !esMaestra()) tab = "hoy";
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, cursos: vistaCursos, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------

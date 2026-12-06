@@ -317,7 +317,7 @@ function vistaLector(v) {
     ${l.paginas === "libro" ? `<div class="reader-cal small muted">Si la página no coincide con el libro: <button class="btn sm ghost" id="rCal">Esta página es la p. ${c ? c.pag : "…"} del libro</button></div>` : ""}
     <div class="pdf-pag" id="rPag"><div class="muted small" style="padding:20px">${LP.doc ? "Dibujando…" : "Abriendo PDF…"}</div></div>
   </div>`;
-  $("#rVolver").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); L.lector = false; render(); };
+  $("#rVolver").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); L.lector = false; if (L.volver) { const t = L.volver; L.volver = null; irA(t); return; } render(); };
   $("#rAnt").onclick = () => lectorPagina(-1); $("#rSig").onclick = () => lectorPagina(1);
   $("#rMas").onclick = () => { LP.zoom = Math.min(2.5, LP.zoom + 0.15); dibujarLector(); };
   $("#rMenos").onclick = () => { LP.zoom = Math.max(0.5, LP.zoom - 0.15); dibujarLector(); };

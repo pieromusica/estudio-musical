@@ -7,7 +7,7 @@
 // =====================================================================
 const BIB = { lista: null, raiz: null, memoria: null, nombre: "", escaneando: false, q: { libro: "", partitura: "" }, inst: { libro: "", partitura: "" }, cerrados: new Set(), virtuales: {} };
 const BIB_EXT = ["pdf", "mid", "midi", "musicxml", "mxl"];
-const BIB_SALTEAR = /^(\.|\$|node_modules$|app estudio musical$|lib$|ejemplos$)/i;
+const BIB_SALTEAR = /^(\.|\$|node_modules$|app estudio musical$|lib$|ejemplos$|_inventario$)/i;
 const BIB_INST = { piano: "Piano", guitarra: "Guitarra", bajo: "Bajo", produccion: "Producción", general: "General" };
 const bibNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/_+|(?<=[a-z])-(?=[a-z])/g, " ");
 const bibPuede = () => !!window.showDirectoryPicker || ("webkitdirectory" in document.createElement("input") && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
