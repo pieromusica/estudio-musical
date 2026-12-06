@@ -36,6 +36,16 @@ Personalidad: **editorial, cálida, sofisticada**. Un cuaderno de estudio con pa
 - Fondo de ventanas: marrón translúcido con desenfoque.
 - Tacto: todo lo tocable se achica a 0.97 al presionarlo; entradas con curva `cubic-bezier(.2,.9,.25,1)`.
 
+## Época (pedido del usuario: "más diseños de época")
+- Papel con grano sutil (`--grano`, ruido SVG) en el fondo, la barra lateral, ventanas y hoja.
+- Oro viejo `#b08d4f` sólo para filetes y ornamentos; paspartú `#f6efe2`.
+- Bajo cada título de página: filete – rombo – filete en oro. Los `h2` llevan un rombo chico.
+- Rótulos de grupo de la navegación en Playfair cursiva.
+- Retratos: lámina con paspartú crema y doble filete dorado, foto con un leve sepia; medallones ovalados con aro dorado; leyenda en cursiva.
+- Biografías con capitular carmín; citas en Playfair cursiva con comillas grandes de imprenta.
+- Referentes abre con una "galería del día" de 6 retratos enmarcados (3 en celu).
+- Tapas de libros con filete dorado interior.
+
 ## Componentes
 - **Navegación:** compu, barra lateral cálida de 240 px con grupos; el activo es una tarjeta blanca con ícono carmín. Celu, barra inferior translúcida; el activo con ícono carmín.
 - **Botón primario:** carmín lleno con sombra roja suave. **Secundario:** tarjeta con borde. **Peligro:** rojo de error lleno.
