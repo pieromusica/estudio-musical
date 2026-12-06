@@ -998,3 +998,49 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 
   .dlg form{padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
   @keyframes dlgSube{from{transform:translateY(100%)}to{transform:none}}
 }
+
+/* ---------- Época: papel antiguo, marcos, ornamentos y capitulares (ver DESIGN.md) ---------- */
+:root{--oro:#b08d4f;--oro-suave:#e6d6b5;--marco:#f6efe2;
+  --grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+body{background-image:var(--grano)}
+.side{background-image:var(--grano)}
+/* Ornamento bajo el título de cada página: filete – rombo – filete, en oro */
+.page-head h1::after,main>h1::after{content:"";display:block;width:84px;height:9px;margin:10px 0 2px;background:linear-gradient(var(--oro),var(--oro)) left 4px/36px 1px no-repeat,linear-gradient(var(--oro),var(--oro)) right 4px/36px 1px no-repeat,conic-gradient(from 45deg at 50% 50%,var(--oro) 0 25%,transparent 0 50%,var(--oro) 0 75%,transparent 0) center/7px 7px no-repeat}
+h2{display:flex;align-items:center;gap:10px}
+h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);background:var(--oro)}
+.nav-g{font-family:var(--display);font-style:italic;text-transform:none;letter-spacing:.01em;font-size:13px;font-weight:500;color:#9a8a70}
+/* Retrato principal: paspartú crema, doble filete dorado y leyenda de museo */
+.rf-heroe{aspect-ratio:auto;max-height:none;padding:14px;background:var(--marco);border:1px solid var(--oro-suave);border-radius:6px;box-shadow:inset 0 0 0 5px var(--marco),inset 0 0 0 6px var(--oro),var(--sombra)}
+.rf-heroe img{aspect-ratio:4/3;height:auto;max-height:460px;border-radius:2px;filter:sepia(.18) saturate(.92) contrast(1.03);box-shadow:0 0 0 1px rgb(0 0 0/.08)}
+@media(min-width:900px){ .rf-heroe{aspect-ratio:auto} .rf-heroe img{aspect-ratio:16/10} }
+.rf-credito{right:22px;bottom:22px}
+/* Medallones: retratos ovalados con aro dorado */
+.rf-av.con-foto{box-shadow:0 0 0 1.5px var(--card),0 0 0 2.5px var(--oro);filter:sepia(.15) saturate(.92)}
+.rf-av-g.con-foto,.rf-fila .rf-av{border-radius:46% / 50%}
+/* Capitular en la biografía */
+.rf-bio p:first-child::first-letter{float:left;font-family:var(--display);font-weight:700;font-size:3.4em;line-height:.82;padding:6px 8px 0 0;color:var(--accent)}
+/* Citas: comillas grandes de imprenta, cursiva serif */
+.rf-frase{position:relative;background:var(--marco);border-color:var(--oro-suave);padding:20px 22px 18px 58px}
+.rf-frase>span:first-child{display:none}
+.rf-frase::before{content:"“";position:absolute;left:16px;top:-6px;font-family:var(--display);font-size:72px;line-height:1;color:var(--oro)}
+.rf-frase p,.rf-q blockquote{font-family:var(--display);font-style:italic;font-size:19px}
+.rf-q{border-left-color:var(--oro)}
+.rf-dia-txt q{quotes:"“" "”"}
+/* Galería del día en Referentes: retratos enmarcados como en una sala */
+.rf-galeria{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:0 0 22px}
+.rf-marco{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer;color:inherit;transition:transform .15s}
+.rf-marco:active{transform:scale(.96)}
+.rf-marco:nth-child(odd){transform:translateY(8px)}
+.rf-marco-img.rf-av{width:100%;height:auto;aspect-ratio:3/4;border-radius:3px;font-family:var(--display);font-size:22px;padding:0;border:6px solid var(--marco);outline:1px solid var(--oro);box-shadow:var(--sombra)}
+.rf-marco-img.rf-av.con-foto{border-radius:3px;box-shadow:var(--sombra)}
+.rf-marco small{font-family:var(--display);font-style:italic;font-size:13px;color:var(--muted)}
+@media(max-width:600px){ .rf-galeria{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 12px} .rf-marco:nth-child(n+4){display:none} }
+/* Referente del día: lámina con paspartú */
+.rf-dia{background:var(--marco);border-color:var(--oro-suave);padding:10px;gap:0}
+.rf-dia-img.rf-av{border-radius:3px;outline:1px solid var(--oro);outline-offset:3px;margin:4px;height:calc(100% - 8px)}
+.rf-dia-txt .rf-hoy{background:none;color:var(--oro);padding:0;font-family:var(--display);font-style:italic;letter-spacing:.02em;text-transform:none;font-size:14px;font-weight:500}
+/* Libros: tapas de tela con filete dorado */
+.cover{background:linear-gradient(160deg,#f4ecdc,#e9dcc3)}
+.cover::after{content:"";position:absolute;inset:4px 4px 4px 7px;border:1px solid var(--oro);border-radius:2px;opacity:.7;pointer-events:none}
+/* Ventanas y hoja con filete interior */
+.dlg,.sheet-box{background-image:var(--grano);box-shadow:var(--sombra-flota),inset 0 0 0 1px var(--oro-suave)}

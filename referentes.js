@@ -78,7 +78,9 @@ function vistaReferentes(v) {
   if (RF.sub === "frases") return refFrases(c, f);
   const q = sinAcento(RF.q.trim());
   const lista = REFERENTES.filter(r => (RF.cat === "todos" || r.cat === RF.cat) && (!q || sinAcento(`${r.nombre} ${r.rol} ${r.pais} ${r.escuchar.map(e => e[0]).join(" ")}`).includes(q)));
+  const dia = Math.floor(Date.now() / 864e5), gal = Array.from({ length: 6 }, (_, i) => REFERENTES[(dia * 7 + i * 6) % REFERENTES.length]);
   c.innerHTML = `
+  ${RF.cat === "todos" && !q ? `<div class="rf-galeria">${gal.map(r => `<button class="rf-marco" data-rf="${r.id}"><span class="rf-av rf-marco-img" data-foto="${r.id}">${esc(iniciales(r.nombre))}</span><small>${esc(r.nombre.replace(/^The /, "").split(" ").slice(-1)[0])}</small></button>`).join("")}</div>` : ""}
   <div class="rf-frase"><span class="muted">${ic("comillas", 20)}</span><div><p>${esc(f.txt)}</p><small>${esc(f.r.nombre)} · ${esc(f.fuente)}</small></div></div>
   <div class="rf-filtros">
     <div class="ac-txt rf-buscar"><span class="muted">${ic("buscar", 16)}</span><input id="rfQ" placeholder="Buscar por nombre, estilo o una obra…" value="${esc(RF.q)}" autocomplete="off"></div>
