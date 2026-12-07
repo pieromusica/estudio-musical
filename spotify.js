@@ -197,7 +197,7 @@ function spRepertorioHTML() {
   const nCif = CIF.mapa ? SP_CATALOGO.filter(cifDe).length : 0;
   return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}De tus cancioneros <span class="n">${SP_CATALOGO.length}</span></div>
   ${SPR.abierto ? `<p class="small muted" style="margin:-4px 0 12px">Canciones de los cancioneros de tu carpeta. ${con} ya tienen su link de Spotify y suenan directo; las demás se buscan solas cuando las agregás.</p>
-  <div class="sp-cif">${CIF.mapa ? `${ic("canciones", 16)}<span><b>${nCif} con los acordes de tus cancioneros.</b> Tocá Abrir y la canción entra a tu lista con su cifrado.</span><button class="btn sm ghost" id="cifRecargar">Actualizar</button>`
+  <div class="sp-cif">${CIF.mapa ? `${ic("canciones", 16)}<span><b>${nCif} con los acordes de tus cancioneros.</b> Tocá Abrir y la canción entra a tu lista con su cifrado.</span>${typeof vistaRevisar === "function" ? `<button class="btn sm" id="rvIr">${ic("ojo", 14)}Revisar uno por uno</button>` : ""}<button class="btn sm ghost" id="cifRecargar">Actualizar</button>`
     : `${ic("canciones", 16)}<span>Los acordes de tus cancioneros en PDF están en el archivo <b>${esc(CIF.nombre)}</b> de tu carpeta MUSICA. Cargalo una vez en este dispositivo.</span><button class="btn sm primary" id="cifCargar">Cargar acordes</button>`}
     <input type="file" id="cifArchivo" accept=".json,application/json" hidden></div>
   <div class="sp-rep-filtros"><div class="ac-txt rf-buscar"><span class="muted">${ic("buscar", 16)}</span><input id="spRepQ" placeholder="Buscar canción o artista" value="${esc(SPR.q)}" autocomplete="off"></div>
@@ -226,6 +226,7 @@ function spRepertorioEnlazar(agregar) {
   };
   $("#cifCargar") && ($("#cifCargar").onclick = cargar);
   $("#cifRecargar") && ($("#cifRecargar").onclick = cargar);
+  $("#rvIr") && ($("#rvIr").onclick = () => { CN.vista = "revisar"; render(); window.scrollTo(0, 0); });
 }
 
 // ---------------- Acordes de tus cancioneros ----------------

@@ -388,6 +388,7 @@ function vistaCanciones(v) {
   if (CN.vista === "ver" && !cnActual()) CN.vista = "lista";
   if (CN.vista === "nueva") return cnEditor(v);
   if (CN.vista === "buscar" && typeof vistaBuscarCancion === "function") return vistaBuscarCancion(v);
+  if (CN.vista === "revisar" && typeof vistaRevisar === "function") return vistaRevisar(v);
   if (CN.vista === "ver") return cnVer(v);
   const lista = cnLista().slice().sort((a, b) => (b.editada || "").localeCompare(a.editada || ""));
   const sinLink = lista.filter(c => !c.spotify).length;
@@ -407,8 +408,7 @@ function vistaCanciones(v) {
   ${typeof spRepertorioHTML === "function" ? spRepertorioHTML() : ""}`;
   if (typeof spRepertorioEnlazar === "function") spRepertorioEnlazar(x => {
     if (x.texto) { // con el cifrado de tu cancionero: entra directo a tu lista
-      let c = cnLista().find(o => o.fuente?.tipo === "cancionero" && o.titulo === x.titulo && o.fuente.libro === x.libro);
-      if (!c) { const ahora = new Date().toISOString(); c = { id: uid(), titulo: x.titulo, artista: x.artista, texto: x.texto, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "cancionero", libro: x.libro, pag: x.pag }, ...(x.spotify ? { spotify: x.spotify } : {}) }; cnLista().push(c); guardar(); }
+      const c = cnDeCancionero(x);
       CN.id = c.id; CN.vista = "ver"; CN.scroll = 0; render(); window.scrollTo(0, 0); return;
     }
     if (typeof iaLista === "function" && iaLista()) { AS.busq.q = [x.titulo, x.artista].filter(Boolean).join(", "); AS.busq.res = null; AS.busq.error = null; CN.vista = "buscar"; }
@@ -429,6 +429,13 @@ function vistaCanciones(v) {
   $("#cnBuscar").onclick = () => { CN.vista = "buscar"; render(); window.scrollTo(0, 0); };
   v.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { CN.id = b.dataset.cn; CN.vista = "ver"; CN.scroll = 0; render(); window.scrollTo(0, 0); });
 }
+// Una canción de tus cancioneros: la que ya está en tu lista o una nueva con su cifrado (y la huella del original, para saber si después hay una versión corregida)
+function cnDeCancionero(x) {
+  const t = typeof spNorm === "function" ? spNorm(x.titulo) : x.titulo;
+  let c = cnLista().find(o => o.fuente?.tipo === "cancionero" && o.fuente.libro === x.libro && (o.titulo === x.titulo || (typeof spNorm === "function" && spNorm(o.titulo) === t)));
+  if (!c) { const ahora = new Date().toISOString(); c = { id: uid(), titulo: x.titulo, artista: x.artista, texto: x.texto, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "cancionero", libro: x.libro, pag: x.pag, h: bibHash(x.texto) }, ...(x.spotify ? { spotify: x.spotify } : {}) }; cnLista().push(c); guardar(); }
+  return c;
+}
 function adivinarTitulo(texto) {
   const prim = texto.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 3);
   for (const l of prim) { const m = l.match(/^(.{2,60}?)\s+[-–—]\s+(.{2,40})$/); if (m && !clasificarAcordes(l)) return { titulo: m[1], artista: m[2] }; }
@@ -436,14 +443,16 @@ function adivinarTitulo(texto) {
 }
 function cnEditor(v) {
   const c = CN.id ? cnActual() : null; const b = CN.borrador || { titulo: c?.titulo || "", artista: c?.artista || "", texto: c?.texto || "" };
+  const deLibro = c?.fuente?.tipo === "cancionero" && typeof rvPanelHTML === "function"; const verOrig = deLibro && CN.orig;
   v.innerHTML = `
-  <button class="btn ghost sm" id="cnVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}${c ? "Volver a la canción" : "Canciones"}</button>
+  <div class="row" style="margin:-6px 0 10px -8px"><button class="btn ghost sm" id="cnVolver">${ic("atras", 16)}${CN.volverA === "revisar" ? "Volver a revisar" : c ? "Volver a la canción" : "Canciones"}</button><span class="grow"></span>${deLibro ? `<button class="btn sm ${verOrig ? "sel" : ""}" id="cnVerOrig">${ic("ojo", 16)}${verOrig ? "Ocultar el original" : "Ver el original al lado"}</button>` : ""}</div>
   <h1>${c ? "Editar cifrado" : "Pegar un cifrado"}</h1>
   <p class="lead">Copiá todo desde la página (Ctrl+A no hace falta: alcanza con la parte de los acordes) y pegalo acá. Se entienden acordes arriba de la letra, en corchetes, en notación americana o Do-Re-Mi, y tablaturas.</p>
   <div class="cn-campos"><div><label>Título</label><input id="cnTit" value="${esc(b.titulo)}" placeholder="Chipi chipi"></div><div><label>Artista</label><input id="cnArt" value="${esc(b.artista)}" placeholder="Charly García"></div></div>
+  <div class="${verOrig ? "rv-par" : ""}"><div style="min-width:0">
   <label>Cifrado</label>
   <textarea id="cnTxt" class="cn-txt" spellcheck="false" placeholder="Intro:\n[G  Em  Am  D]\n\n    G\nYo nunca vi...">${esc(b.texto)}</textarea>
-  <div class="small muted" id="cnPrevia" style="margin:8px 0 16px"></div>
+  <div class="small muted" id="cnPrevia" style="margin:8px 0 16px"></div></div>${verOrig ? rvPanelHTML() : ""}</div>
   <div class="row"><button class="btn primary" id="cnGuardar">${ic("check", 16)}${c ? "Guardar cambios" : "Leer canción"}</button>${c ? `<button class="btn bad" id="cnBorrar">${ic("basura", 16)}Borrar</button>` : ""}</div>`;
   const previa = () => {
     const txt = $("#cnTxt").value; CN.borrador = { ...CN.borrador, titulo: $("#cnTit").value, artista: $("#cnArt").value, texto: txt };
@@ -456,14 +465,16 @@ function cnEditor(v) {
     if (!$("#cnTit").value && !$("#cnArt").value) { const g = adivinarTitulo($("#cnTxt").value); if (g) { $("#cnTit").value = g.titulo; $("#cnArt").value = g.artista; } }
   };
   $("#cnTit").oninput = $("#cnArt").oninput = previa; previa();
-  $("#cnVolver").onclick = () => { CN.borrador = null; CN.vista = c ? "ver" : "lista"; render(); };
+  $("#cnVolver").onclick = () => { CN.borrador = null; CN.vista = CN.volverA || (c ? "ver" : "lista"); CN.volverA = null; render(); };
+  $("#cnVerOrig") && ($("#cnVerOrig").onclick = () => { CN.borrador = { ...CN.borrador, titulo: $("#cnTit").value, artista: $("#cnArt").value, texto: $("#cnTxt").value }; CN.orig = !CN.orig; render(); });
+  if (verOrig) rvMostrar(rvFuentes(c.fuente.libro, c.fuente.pag, c.titulo, c.texto), { cerrar: () => $("#cnVerOrig").click() });
   $("#cnGuardar").onclick = () => {
     const txt = $("#cnTxt").value; if (!txt.trim()) { toast("Pegá el cifrado primero"); return; }
     if (!leerCancion(txt).acordes.length) { toast("No encontré acordes en ese texto"); return; }
     const ahora = new Date().toISOString();
-    if (c) Object.assign(c, { titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, editada: ahora });
+    if (c) { if (c.fuente?.tipo === "cancionero" && txt !== c.texto) c.fuente.editado = true; Object.assign(c, { titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, editada: ahora }); }
     else { const n = { id: uid(), titulo: $("#cnTit").value.trim(), artista: $("#cnArt").value.trim(), texto: txt, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "pegada" }, ...(CN.borrador?.spotify ? { spotify: CN.borrador.spotify } : {}) }; cnLista().push(n); CN.id = n.id; }
-    guardar(); CN.borrador = null; CN.vista = "ver"; render(); window.scrollTo(0, 0);
+    guardar(); CN.borrador = null; CN.vista = CN.volverA || "ver"; CN.volverA = null; render(); window.scrollTo(0, 0);
   };
   $("#cnBorrar") && ($("#cnBorrar").onclick = async () => {
     if (!await confirmar(`¿Borrar "${c.titulo || "esta canción"}"?`, "", { ok: "Borrar", peligro: true })) return;
@@ -515,12 +526,16 @@ function cnVer(v) {
   };
 
   const acUnicos = A.unicos;
+  const deLibro = c.fuente?.tipo === "cancionero" && typeof rvPanelHTML === "function"; const verOrig = deLibro && CN.orig;
+  if (deLibro && typeof CIF !== "undefined" && !CIF.mapa && !CIF.leido) { CIF.leido = true; cifCargar().then(() => { if (CIF.mapa && CN.vista === "ver") render(); }); }
+  const nueva = deLibro ? rvVersionNueva(c) : null;
   v.innerHTML = `
   <button class="btn ghost sm" id="cnVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}Canciones</button>
   <div class="cn-cab">
     <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : c.fuente?.tipo === "cancionero" ? `${c.artista ? " · " : ""}${esc(c.fuente.libro || "tu cancionero")}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""}` : ""}</p></div>
-    <button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>
+    <div class="cn-cab-acc">${deLibro ? `<button class="btn sm ${verOrig ? "sel" : ""}" id="cnVerOrig">${ic("ojo", 16)}${verOrig ? "Ocultar el original" : "Ver el original"}</button>` : ""}<button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>${typeof rpAvisar === "function" ? `<button class="btn sm ghost" id="cnAviso">${ic("alerta", 16)}Avisar un error</button>` : ""}</div>
   </div>
+  ${nueva ? `<p class="small cn-aviso rv-nueva">${ic("check", 14)}Hay una versión corregida de este cifrado en tus cancioneros${c.fuente.editado ? " (si la usás, reemplaza los cambios que le hiciste)" : ""}. <button class="btn sm" id="cnUsarNueva">Usarla</button></p>` : ""}
 
   <div class="cn-barra">
     <div class="cn-grupo"><span class="small muted">Tono</span><button class="btn sm" id="cnMenos" aria-label="Bajar medio tono">−</button><b class="cn-tono">${t ? esc(nombreNotaCn(tSuena.pc, tSuena, notac === "lat")) + (t.modo === "m" ? "m" : "") : "?"}</b><button class="btn sm" id="cnMas" aria-label="Subir medio tono">+</button>${trans ? `<button class="btn sm ghost" id="cnOrig">Original</button>` : ""}</div>
@@ -546,9 +561,9 @@ function cnVer(v) {
     ${segHTML("inst", [["guitarra", "Guitarra"], ["piano", "Piano"]], CN.inst)}
   </div>
 
-  <div class="cn-cuerpo">
+  <div class="cn-cuerpo${verOrig ? " con-orig" : ""}">
     <div class="cn-hoja" style="--cn-tam:${CN.tam}px">${L.lineas.map(htmlLinea).join("")}</div>
-    <aside class="cn-analisis">
+    ${verOrig ? rvPanelHTML() : ""}<aside class="cn-analisis"${verOrig ? " hidden" : ""}>
       <h3>Lo que entendí</h3>
       <div class="cn-dato"><span class="muted small">Tonalidad</span><b>${t ? esc(nombreTono(tSuena)) : "No pude deducirla"}</b>${t && !t.seguro ? `<span class="small muted">probable (podría ser su relativo)</span>` : ""}${L.meta.tono ? `<span class="small muted">El cifrado dice: ${esc(L.meta.tono)}</span>` : ""}</div>
       ${t ? `<div class="cn-fns">${acUnicos.map(u => `<div class="cn-fn cn-fn-${u.fn.tipo}"><b>${esc(u.txt)}</b><span class="cn-rom">${esc(u.rom)}</span><span class="small">${esc(u.fn.txt)}${u.fn.det ? `<i>${esc(u.fn.det)}</i>` : ""}</span></div>`).join("")}</div>` : ""}
@@ -565,6 +580,14 @@ function cnVer(v) {
   const guardarC = () => { c.editada = c.editada || new Date().toISOString(); guardar(); };
   $("#cnVolver").onclick = () => { cnParar(); CN.scroll = 0; CN.vista = "lista"; render(); };
   $("#cnEditar").onclick = () => { cnParar(); CN.borrador = null; CN.vista = "nueva"; render(); window.scrollTo(0, 0); };
+  $("#cnVerOrig") && ($("#cnVerOrig").onclick = () => { CN.orig = !CN.orig; render(); });
+  if (verOrig) rvMostrar(rvFuentes(c.fuente.libro, c.fuente.pag, c.titulo, c.texto), { cerrar: () => { CN.orig = false; render(); } });
+  $("#cnAviso") && ($("#cnAviso").onclick = () => rpAvisar({ tipo: "cancion", donde: `${c.titulo || "Sin título"}${c.fuente?.tipo === "cancionero" ? ` (${c.fuente.libro}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""})` : c.artista ? ` (${c.artista})` : ""}`, ref: { cancion: c.id, titulo: c.titulo, libro: c.fuente?.libro, pag: c.fuente?.pag, fuente: c.fuente?.tipo } }));
+  $("#cnUsarNueva") && ($("#cnUsarNueva").onclick = async () => {
+    if (c.fuente.editado && !await confirmar("¿Usar la versión corregida?", "Se reemplazan los cambios que le hiciste a este cifrado.", { ok: "Usarla" })) return;
+    Object.assign(c, { texto: nueva.texto, editada: new Date().toISOString() }); Object.assign(c.fuente, { pag: nueva.pag, h: bibHash(nueva.texto) }); delete c.fuente.editado;
+    guardar(); toast("Listo: ya tenés la versión corregida"); render();
+  });
   $("#cnMenos").onclick = () => { c.trans = ((trans - 1 + 17) % 12) - 5; guardarC(); render(); };
   $("#cnMas").onclick = () => { c.trans = ((trans + 1 + 17) % 12) - 5; guardarC(); render(); };
   $("#cnOrig") && ($("#cnOrig").onclick = () => { c.trans = 0; guardarC(); render(); });
@@ -626,7 +649,8 @@ function cnPop(a, semisForma, trans, nombre, u) {
     ${dib}
     ${notas.length ? `<div class="small muted" style="margin-top:6px">Notas: ${notas.map(n => n.lat).join(" · ")}</div>` : ""}
     ${u?.fn ? `<div class="small" style="margin-top:6px">${esc(u.fn.txt)}${u.fn.det ? `. <span class="muted">${esc(u.fn.det)}</span>` : ""}</div>` : ""}
-    <div class="row" style="margin-top:10px"><button class="btn sm primary" id="cnPopT">${ic("play", 16)}Escuchar</button>${tipo && typeof irA === "function" ? `<button class="btn sm" id="cnPopAc">Ver en Acordes</button>` : ""}</div>`;
+    <div class="row" style="margin-top:10px"><button class="btn sm primary" id="cnPopT">${ic("play", 16)}Escuchar</button>${tipo && typeof irA === "function" ? `<button class="btn sm" id="cnPopAc">Ver en Acordes</button>` : ""}</div>
+    ${typeof rvEditarDigitacion === "function" && CN.inst === "guitarra" && tipo ? `<div class="row cn-pop-rev">${v?.propia ? `<span class="small rv-tuya">${ic("check", 12)}Digitación tuya</span>` : ""}<button class="btn sm ghost" id="cnPopDig">${ic("lapiz", 14)}Corregir digitación</button><button class="btn sm ghost" id="cnPopAviso">${ic("alerta", 14)}Avisar un error</button></div>` : ""}`;
   pop.hidden = false;
   const sonar = () => CN.inst === "guitarra" && v ? tocarMidis(v.midis.map(m => m + (trans - semisForma)), 0.03, 1.8) : tocarMidis(midisCn(a, trans), 0.01, 1.8);
   sonar();
@@ -634,6 +658,9 @@ function cnPop(a, semisForma, trans, nombre, u) {
   $("#cnPopT").onclick = sonar;
   $("#cnPa") && ($("#cnPa").onclick = () => { CN.pop.idx = idx - 1; cnPop(a, semisForma, trans, nombre, u); });
   $("#cnPs") && ($("#cnPs").onclick = () => { CN.pop.idx = idx + 1; cnPop(a, semisForma, trans, nombre, u); });
+  const bajoF = a.bajoPc === null || a.bajoPc === undefined ? null : (a.bajoPc + semisForma + 120) % 12;
+  $("#cnPopDig") && ($("#cnPopDig").onclick = () => rvEditarDigitacion({ raiz: pcF, tipo, bajo: bajoF, nombre, v, listo: () => { CN.pop = null; render(); cnPop(a, semisForma, trans, nombre, u); } }));
+  $("#cnPopAviso") && ($("#cnPopAviso").onclick = () => { const c = cnActual(); rpAvisar({ tipo: "acorde", donde: `${nombre}${v ? ` (${v.fr.map(f => f < 0 ? "x" : f).join(" ")})` : ""}${c ? ` en "${c.titulo}"` : ""}`, ref: { acorde: nombre, raiz: pcF, tipoAc: tipo, bajo: bajoF, fr: v?.fr || null, propia: !!v?.propia, cancion: c?.id } }); });
   $("#cnPopAc") && ($("#cnPopAc").onclick = () => { cnParar(); AC.raiz = pcF; AC.tipo = tipo; AC.bajo = a.bajoPc === null || a.bajoPc === undefined ? null : (a.bajoPc + semisForma + 120) % 12; AC.modo = "buscar"; AC.inst = CN.inst; irA("acordes"); });
 }
 function cnMastilTab(T, tt, trans) { // tt: tonalidad como suena

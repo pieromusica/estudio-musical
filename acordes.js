@@ -121,6 +121,8 @@ function buscarVoicings(raiz, tipo, { inversiones = false, bajo = null } = {}) {
     const parecido = elegidos.some(e => Math.abs(e.min - v.min) <= 1 && e.fr.filter((f, i) => f === v.fr[i]).length >= 5);
     if (!parecido) elegidos.push(v);
   }
+  const propia = typeof digitacionPropia === "function" ? digitacionPropia(raiz, tipo, bajo) : null; // la que corregiste vos va primera
+  if (propia) { const k = propia.fr.join(","); return [propia, ...elegidos.filter(v => v.fr.join(",") !== k)]; }
   return elegidos;
 }
 // Formas que todo guitarrista conoce: acordes abiertos y cejillas con forma de Mi y de La
@@ -288,7 +290,8 @@ function acBuscar(c) {
         ${segHTML("etiqueta", [["dedos", "Dedos"], ["notas", "Notas"], ["grados", "Grados"]], AC.etiqueta)}
         <div class="row" style="margin-top:16px"><button class="btn primary" id="acRasg">${ic("play", 16)}Rasguear</button><button class="btn" id="acArp">${ic("ritmo", 16)}Arpegiar</button></div>
         <label class="tgl" style="margin-top:14px"><input type="checkbox" id="acInv" ${AC.inversiones ? "checked" : ""} ${bajo !== null ? "disabled" : ""}> Mostrar también inversiones</label>
-        <p class="small muted" style="margin-top:12px">${vz.cejilla ? `Cejilla en el traste ${vz.cejilla.fret}. ` : ""}${vz.fr.map(f => f < 0 ? "x" : f).join(" ")} (de 6ª a 1ª cuerda)</p>
+        <p class="small muted" style="margin-top:12px">${vz.cejilla ? `Cejilla en el traste ${vz.cejilla.fret}. ` : ""}${vz.fr.map(f => f < 0 ? "x" : f).join(" ")} (de 6ª a 1ª cuerda)${vz.propia ? ` · <span class="rv-tuya">${ic("check", 12)}Digitación tuya</span>` : ""}</p>
+        ${typeof rvEditarDigitacion === "function" ? `<div class="row" style="margin-top:10px"><button class="btn sm ghost" id="acDig">${ic("lapiz", 16)}Corregir esta digitación</button><button class="btn sm ghost" id="acAviso">${ic("alerta", 16)}Avisar un error</button></div>` : ""}
       </div>
     </div>
     <div class="ac-strip">${vs.map((x, i) => `<button data-vz="${i}" class="${i === AC.idx ? "on" : ""}" aria-label="Posición ${i + 1}">${svgDiagrama(x, raiz, grDe, { chico: true })}</button>`).join("")}</div>
@@ -334,6 +337,8 @@ function acBuscar(c) {
   $("#acSig") && ($("#acSig").onclick = () => { AC.idx++; render(); acSonarActual(); });
   $("#acInv") && ($("#acInv").onchange = ev => { AC.inversiones = ev.target.checked; render(); });
   $("#acRasg") && ($("#acRasg").onclick = () => tocarMidis(vz.midis, 0.03, 2));
+  $("#acDig") && ($("#acDig").onclick = () => rvEditarDigitacion({ raiz, tipo, bajo, nombre, v: vz, listo: () => { AC.cache = null; AC.idx = 0; render(); } }));
+  $("#acAviso") && ($("#acAviso").onclick = () => rpAvisar({ tipo: "acorde", donde: `${nombre} (posición ${AC.idx + 1}: ${vz.fr.map(f => f < 0 ? "x" : f).join(" ")})`, ref: { acorde: nombre, raiz, tipoAc: tipo, bajo, fr: vz.fr, propia: !!vz.propia } }));
   $("#acArp") && ($("#acArp").onclick = () => tocarMidis([...vz.midis, ...vz.midis.slice(0, -1).reverse()], 0.19, 1.2));
   const inp = $("#acTxt");
   inp.onkeydown = ev => {

@@ -210,6 +210,7 @@ function vistaCapitulo(v, l, c) {
     <span class="tag"><span class="dot"></span>${area(c.area).nombre}</span>
     <span class="chip">${l.paginas === "pdf" ? "PDF" : "Libro"}, p. ${c.pag}</span>
     ${e.pdfNombre ? `<button class="btn sm" id="cLeer">${ic("partituras", 16)}Leer en el PDF</button>` : `<label class="btn sm ghost" style="margin:0">${ic("subir", 16)}Vincular PDF para leerlo acá<input type="file" id="cPdf" accept=".pdf" hidden></label>`}
+    ${typeof rpAvisar === "function" ? `<button class="btn sm ghost" id="cAviso">${ic("alerta", 16)}Avisar un error</button>` : ""}
   </div>
   <div class="idea"><span class="idea-k">La idea</span>${esc(c.idea)}</div>
 
@@ -259,6 +260,7 @@ function vistaCapitulo(v, l, c) {
   </div>`;
 
   $("#cVolver").onclick = () => { Sonido.callar(); L.cap = null; render(); };
+  $("#cAviso") && ($("#cAviso").onclick = () => rpAvisar({ tipo: "libro", donde: `${l.titulo} · ${c.t} (p. ${c.pag})`, ref: { libro: l.id, cap: c.id, pag: c.pag } }));
   document.querySelectorAll(".cap-nav [data-ir]").forEach(b => b.onclick = () => abrirCap(l.id, b.dataset.ir));
   $("#cLeer") && ($("#cLeer").onclick = () => abrirLector(l, c));
   $("#cPdf") && ($("#cPdf").onchange = ev => vincularPDF(l, ev.target.files[0]));
