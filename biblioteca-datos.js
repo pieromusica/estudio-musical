@@ -18,6 +18,8 @@ const BIB_DATOS = [
   { m: /figuras.*retorica|02marin/, libro: "marin" },
   { m: /complete guide to blues guitar/, libro: "blues", inst: "guitarra" },
   { m: /apuntes de catedra/, libro: "unc" },
+  { m: /lenguaje del tango/, libro: "tango", inst: "guitarra" },
+  { m: /folclore para armar/, libro: "folclore" },
 
   // ---------- Teoría y armonía ----------
   { m: /harmony for guitar/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Harmony for Guitar", a: "Lance Bosman", s: "Armonía pensada en el diapasón: acordes, inversiones y conducción de voces." },
@@ -34,11 +36,9 @@ const BIB_DATOS = [
   { m: /musica popular argentina/, tipo: "libro", g: "Historia y estilos", t: "La música popular argentina: canciones y danzas criollas", a: "Carlos Vega", s: "Origen, forma y rasgos musicales de las danzas y canciones criollas." },
 
   // ---------- Folklore y tango ----------
-  { m: /folclore para armar/, tipo: "libro", g: "Folklore y tango", t: "Folclore para armar", a: "María del Carmen Aguilar", s: "Propuesta para enseñar y crear con los ritmos y las formas del folklore." },
   { m: /guitarra en el folklore/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "La guitarra en el folklore argentino", a: "Héctor Tortosa", s: "Rasguidos, bordoneos y acompañamientos de las danzas en la guitarra." },
   { m: /polirritmia/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "Polirritmia en la guitarra folklórica", a: "Néstor Gómez", s: "Los ritmos superpuestos del folklore (6/8 contra 3/4) explicados desde cero." },
   { m: /ritmos folcloricos/, tipo: "libro", g: "Folklore y tango", t: "Ritmos folclóricos argentinos", a: "Burucúa y Peña", s: "Patrones rítmicos de las principales danzas para tocar y reconocer." },
-  { m: /lenguaje del tango/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "El lenguaje del tango en la guitarra", a: "Hugo Romero", s: "Marcato, arrastres, síncopa y fraseo del tango en la guitarra." },
   { m: /acompanamiento de tango/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "Acompañamiento de tango en la guitarra", a: "Matías Zloto", s: "Patrones de acompañamiento, bajos y variantes para tocar tango." },
 
   // ---------- Métodos ----------
