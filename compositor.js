@@ -21,13 +21,13 @@ const CM_SUF = { M: "", m: "m", dim: "dim", aum: "aug", maj7: "maj7", "7": "7", 
 
 // Recursos: capítulos que los explican, en orden de preferencia para citar
 const CM_REC = {
-  funciones: ["pi-03", "ci-01", "un-06", "pi-05"], cadencias: ["pi-11", "ci-04", "un-07"], menor: ["pi-04", "ci-02"], modos: ["ci-06", "pi-05"],
-  secundarias: ["pi-16", "ci-04"], prestamo: ["pi-14", "ci-04"], napolitana: ["pi-26"], dim7: ["pi-21"], inversiones: ["pi-06", "pi-10"],
+  funciones: ["pi-03", "ci-01", "un-06", "pi-05", "ro-07", "bk-01"], cadencias: ["pi-11", "ci-04", "un-07", "ro-05"], menor: ["pi-04", "ci-02", "ro-06"], modos: ["ci-06", "pi-05", "bk-01"],
+  secundarias: ["pi-16", "ci-04", "bk-08"], prestamo: ["pi-14", "ci-04"], napolitana: ["pi-26"], dim7: ["pi-21"], inversiones: ["pi-06", "pi-10"],
   septimas: ["pi-23", "pi-24", "bl-03"], secuencia: ["pi-20", "ma-03"], modulacion: ["ci-05", "pi-14"], rota: ["pi-17", "pi-11"],
-  motivo: ["ci-15", "pi-07", "ma-02"], cardinales: ["ci-08", "pi-07"], apoyatura: ["pi-08", "ma-04"], frase: ["vg-8", "vg-9", "vg-7", "pi-13"],
-  climax: ["ma-03", "pi-07"], forma: ["un-07", "ci-15"], sesquialtera: ["ci-12"], aditivo: ["ci-13"], dimensiones: ["ci-18", "ci-00"],
-  afectos: ["ma-07", "ma-08"], cuartas: ["ci-07", "pi-31"], blues: ["bl-01"], turnaround: ["bl-05"], shuffle: ["bl-06", "bl-02"], shell: ["bl-09"],
-  textura: ["pi-18", "ci-14"], capas: ["ci-14"],
+  motivo: ["ci-15", "pi-07", "ma-02", "ro-10", "ro-09"], cardinales: ["ci-08", "pi-07"], apoyatura: ["pi-08", "ma-04"], frase: ["vg-8", "vg-9", "vg-7", "pi-13", "ro-01"],
+  climax: ["ma-03", "pi-07", "ro-14", "ro-13"], forma: ["un-07", "ci-15", "ro-02", "ro-03"], sesquialtera: ["ci-12"], aditivo: ["ci-13", "bk-09"], dimensiones: ["ci-18", "ci-00"],
+  afectos: ["ma-07", "ma-08"], cuartas: ["ci-07", "pi-31"], blues: ["bl-01"], turnaround: ["bl-05", "bk-08"], shuffle: ["bl-06", "bl-02"], shell: ["bl-09", "bk-06"],
+  textura: ["pi-18", "ci-14", "ro-11", "bk-11"], capas: ["ci-14", "ro-11", "ro-08"],
 };
 
 function cmRng(semilla) { let a = semilla >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

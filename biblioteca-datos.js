@@ -24,6 +24,8 @@ const BIB_DATOS = [
   { m: /acompanamiento de tango/, libro: "zloto", inst: "guitarra" },
   { m: /harmony for guitar/, libro: "bosman", inst: "guitarra" },
   { m: /introduction to jazz guitar soloing/, libro: "jazzsolo", inst: "guitarra" },
+  { m: /como escribir canciones/, libro: "rothman" },
+  { m: /creative practic|jazz musician.*guide/, libro: "berkman" },
 
   // ---------- Teoría y armonía ----------
   { m: /chord finder/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Incredible Chord Finder", a: "Hal Leonard", s: "Diccionario de acordes con varias posiciones para cada uno." },
@@ -31,8 +33,6 @@ const BIB_DATOS = [
   { m: /dominio de los acordes/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Dominio de los acordes para guitarra jazz", a: "Joseph Alexander", s: "Voicings de jazz, de los básicos a extensiones y sustituciones." },
 
   // ---------- Composición y creatividad ----------
-  { m: /como escribir canciones/, tipo: "libro", g: "Composición y creatividad", t: "Cómo escribir canciones y componer música", a: "", s: "Guía práctica para escribir canciones: idea, letra, melodía, armonía y forma." },
-  { m: /creative practic/, tipo: "libro", g: "Composición y creatividad", t: "The Jazz Musician's Guide to Creative Practicing", a: "David Berkman", s: "Cómo practicar jazz de forma creativa: escalas, voicings, temas e improvisación." },
 
   // ---------- Historia y estilos ----------
   { m: /historia.*jazz/, tipo: "libro", g: "Historia y estilos", t: "Historia del jazz", a: "Ted Gioia", s: "El jazz desde Nueva Orleans hasta hoy: músicos, estilos y discos clave." },
