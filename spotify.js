@@ -232,10 +232,11 @@ function spRepertorioEnlazar(agregar) {
 // ---------------- Acordes de tus cancioneros ----------------
 // Los cifrados salen de los PDF de tu carpeta: viven en un archivo tuyo ("Cifrados de tus cancioneros.json")
 // y en este dispositivo (IndexedDB). Nunca van al repositorio ni a la nube; a tu cuenta sólo pasa la canción que abrís.
-const CIF = { mapa: null, leido: false, nombre: "Cifrados de tus cancioneros.json" };
+const CIF = { mapa: null, porArtista: null, lista: null, leido: false, nombre: "Cifrados de tus cancioneros.json" };
 const cifClave = (t, g) => spNorm(t) + "|" + g;
-function cifIndexar(d) { CIF.mapa = new Map(d.canciones.map(c => [cifClave(c.t, c.g), c])); }
-function cifDe(x) { return CIF.mapa?.get(cifClave(x[0], x[3])) || null; }
+// Dos temas pueden dar la misma clave ("La flaca" y "Flaca"): con el artista se distinguen
+function cifIndexar(d) { CIF.lista = d.canciones; CIF.mapa = new Map(d.canciones.map(c => [cifClave(c.t, c.g), c])); CIF.porArtista = new Map(d.canciones.map(c => [cifClave(c.t, c.g) + "|" + spNorm(c.a), c])); }
+function cifDe(x) { const k = cifClave(x[0], x[3]); return CIF.porArtista?.get(k + "|" + spNorm(x[1])) || (x[4] && CIF.porArtista?.get(k + "|" + spNorm(x[4]))) || CIF.mapa?.get(k) || null; }
 async function cifCargar() { try { const d = await PDFS.get("_cifrados"); if (d?.canciones) cifIndexar(d); } catch (e) {} }
 async function cifImportar(file) {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { throw new Error("Ese archivo no es el de los cifrados"); }

@@ -432,7 +432,7 @@ function vistaCanciones(v) {
 // Una canción de tus cancioneros: la que ya está en tu lista o una nueva con su cifrado (y la huella del original, para saber si después hay una versión corregida)
 function cnDeCancionero(x) {
   const t = typeof spNorm === "function" ? spNorm(x.titulo) : x.titulo;
-  let c = cnLista().find(o => o.fuente?.tipo === "cancionero" && o.fuente.libro === x.libro && (o.titulo === x.titulo || (typeof spNorm === "function" && spNorm(o.titulo) === t)));
+  let c = cnLista().find(o => o.fuente?.tipo === "cancionero" && o.fuente.libro === x.libro && (o.titulo === x.titulo || (typeof spNorm === "function" && spNorm(o.titulo) === t && (!o.artista || !x.artista || spNorm(o.artista) === spNorm(x.artista)))));
   if (!c) { const ahora = new Date().toISOString(); c = { id: uid(), titulo: x.titulo, artista: x.artista, texto: x.texto, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "cancionero", libro: x.libro, pag: x.pag, h: bibHash(x.texto) }, ...(x.spotify ? { spotify: x.spotify } : {}) }; cnLista().push(c); guardar(); }
   return c;
 }

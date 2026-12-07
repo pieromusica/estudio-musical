@@ -121,20 +121,20 @@ async function rvDibujar() {
 // La canción guarda una huella del cifrado del que salió; si el archivo trae otro distinto, hay una versión nueva.
 function rvVersionNueva(c) {
   if (c.fuente?.tipo !== "cancionero" || typeof CIF === "undefined" || !CIF.mapa) return null;
-  const t = spNorm(c.titulo); let x = null;
-  for (const y of CIF.mapa.values()) if (y.libro === c.fuente.libro && spNorm(y.t) === t) { x = y; break; }
-  if (!x) return null;
+  const x = (CIF.lista || []).find(y => rvIgual(c, y)); if (!x) return null;
   const nueva = c.fuente.h ? bibHash(x.texto) !== c.fuente.h : (!c.fuente.editado && x.texto !== c.texto);
   return nueva && x.texto !== c.texto ? x : null;
 }
 
 // ---------------- Revisar los cifrados uno por uno ----------------
-const rvClave = x => cifClave(x.t, x.g);
-const rvCopia = x => cnLista().find(c => c.fuente?.tipo === "cancionero" && c.fuente.libro === x.libro && spNorm(c.titulo) === spNorm(x.t));
+const rvClave = x => cifClave(x.t, x.g) + "|" + spNorm(x.a || "");
+// ¿La canción c de tu lista salió del cifrado y? Mismo libro y título (y artista, si los dos lo tienen y el título no es idéntico)
+const rvIgual = (c, y) => c.fuente?.tipo === "cancionero" && c.fuente.libro === y.libro && spNorm(c.titulo) === spNorm(y.t) && (c.titulo === y.t || !c.artista || !y.a || spNorm(c.artista) === spNorm(y.a));
+const rvCopia = x => cnLista().find(c => rvIgual(c, x));
 function rvEstado(x) { const cp = rvCopia(x); return cp?.fuente?.editado ? "corregida" : (db.revisados || {})[rvClave(x)] || ""; }
 function rvTodos() {
   const orden = [...Object.keys(RV_PDF), "Temas para alumnos"];
-  return [...CIF.mapa.values()].sort((a, b) => (orden.indexOf(a.libro) - orden.indexOf(b.libro)) || ((a.pag || 0) - (b.pag || 0)) || a.t.localeCompare(b.t));
+  return (CIF.lista || [...CIF.mapa.values()]).slice().sort((a, b) => (orden.indexOf(a.libro) - orden.indexOf(b.libro)) || ((a.pag || 0) - (b.pag || 0)) || a.t.localeCompare(b.t));
 }
 function vistaRevisar(v) {
   if (!CIF.mapa) {
@@ -182,7 +182,7 @@ function vistaRevisar(v) {
   $("#rvNext").onclick = () => ir(rvClave(lista[i + 1]));
   $("#rvOk").onclick = () => { (db.revisados ||= {})[rvClave(x)] = "ok"; guardar(); ir(RV.pend ? sig() : rvClave(lista[Math.min(i + 1, lista.length - 1)])); };
   $("#rvErr").onclick = async () => {
-    const r = await rpAvisar({ tipo: "cancion", donde: `${x.t} (${x.libro}${x.pag ? `, pág. ${x.pag}` : ""})`, ref: { titulo: x.t, g: x.g, libro: x.libro, pag: x.pag, ...(cp ? { cancion: cp.id } : {}) } });
+    const r = await rpAvisar({ tipo: "cancion", donde: `${x.t} (${x.libro}${x.pag ? `, pág. ${x.pag}` : ""})`, ref: { titulo: x.t, g: x.g, clave: rvClave(x), libro: x.libro, pag: x.pag, ...(cp ? { cancion: cp.id } : {}) } });
     if (r) { (db.revisados ||= {})[rvClave(x)] = "error"; guardar(); ir(RV.pend ? sig() : rvClave(x)); }
   };
   $("#rvCorr").onclick = () => {
@@ -302,7 +302,7 @@ async function rpAvisar({ tipo, donde, ref = {} }) {
   toast("Aviso guardado. Lo ves en el banderín de arriba");
   return rep;
 }
-function rpCancion(r) { return r.ref?.cancion ? cnLista().find(c => c.id === r.ref.cancion) : r.ref?.titulo ? cnLista().find(c => c.fuente?.tipo === "cancionero" && c.fuente.libro === r.ref.libro && spNorm(c.titulo) === spNorm(r.ref.titulo)) : null; }
+function rpCancion(r) { return r.ref?.cancion ? cnLista().find(c => c.id === r.ref.cancion) : r.ref?.titulo ? cnLista().find(c => rvIgual(c, { t: r.ref.titulo, libro: r.ref.libro })) : null; }
 function rpTexto() {
   const xs = rpLista().filter(r => r.estado !== "resuelto"); const dig = Object.values(db.digitaciones || {});
   const fr = f => f.map(x => x < 0 ? "x" : x).join(" ");
@@ -340,7 +340,7 @@ function rpIr(r) {
   const c = rpCancion(r);
   if (r.tipo === "libro" && r.ref?.libro) { L.libro = r.ref.libro; L.cap = r.ref.cap || null; L.lector = false; return irA("libros"); }
   if (c) { CN.id = c.id; CN.vista = "ver"; CN.scroll = 0; return irA("canciones"); }
-  if (r.tipo === "cancion" && r.ref?.titulo) { CN.vista = "revisar"; RV.actual = cifClave(r.ref.titulo, r.ref.g); RV.pend = false; RV.filtro = ""; return irA("canciones"); }
+  if (r.tipo === "cancion" && r.ref?.titulo) { CN.vista = "revisar"; RV.actual = r.ref.clave || null; RV.pend = false; RV.filtro = ""; return irA("canciones"); }
   if (r.tipo === "acorde" && r.ref?.tipoAc) { Object.assign(AC, { raiz: r.ref.raiz, tipo: r.ref.tipoAc, bajo: r.ref.bajo ?? null, modo: "buscar", inst: "guitarra", cache: null }); return irA("acordes"); }
   toast("No encuentro dónde estaba");
 }
