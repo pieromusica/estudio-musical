@@ -90,7 +90,7 @@ function bibInfo(it) {
   const inst = kb.inst || (kb.libro || (kb.g && !/Métodos|Técnica/.test(kb.g)) ? "general" : /piano|teclado/.test(r) ? "piano" : /guitarra|guit\b/.test(r) ? "guitarra" : /\bbajo\b/.test(r) ? "bajo" : /produccion/.test(r) ? "produccion" : "general");
   const libro = kb.libro && typeof LIBROS !== "undefined" && LIBROS.find(l => l.id === kb.libro);
   let tipo = kb.tipo, grupo = kb.g;
-  if (libro) { tipo = "libro"; grupo = "Teoría y armonía"; titulo = libro.titulo; autor = libro.autor; }
+  if (libro) { tipo = "libro"; grupo = { tecnica: "Técnica y ejercicios", composicion: "Composición y creatividad" }[libro.area] || "Teoría y armonía"; titulo = libro.titulo; autor = libro.autor; }
   else if (it.ext !== "pdf") { tipo = "partitura"; grupo = "Para tocar con la app"; }
   else if (!tipo) [tipo, grupo] = bibAdivinar(r, n);
   return { ...it, id: "bib:" + bibHash(it.ruta), titulo: kb.t || titulo, autor: kb.a ?? autor, tipo, grupo, inst, sobre: kb.s || "", libro: libro?.id || null };

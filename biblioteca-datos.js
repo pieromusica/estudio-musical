@@ -14,9 +14,10 @@ const BIB_DATOS = [
   { m: /composicion integral/, libro: "ci" },
   { m: /fraseologia/, libro: "vega" },
   { m: /piston.*armonia|armonia.*piston/, libro: "piston" },
+  { m: /eduardo fernandez|tecnica.*mecanismo.*aprendizaje/, libro: "ef" },
+  { m: /figuras.*retorica|02marin/, libro: "marin" },
 
   // ---------- Teoría y armonía ----------
-  { m: /figuras.*retorica|02marin/, tipo: "libro", g: "Teoría y armonía", t: "Figuras, gesto, afecto y retórica en la música", a: "Fernando Marín Corbí", s: "Cómo la retórica del Barroco dio nombre a figuras musicales que expresan afectos." },
   { m: /apuntes de catedra/, tipo: "libro", g: "Teoría y armonía", t: "Apuntes de cátedra: curso de nivelación", a: "Facultad de Artes, UNC", s: "Apunte de ingreso a la carrera de música: lectura, ritmo, intervalos, escalas y acordes." },
   { m: /harmony for guitar/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Harmony for Guitar", a: "Lance Bosman", s: "Armonía pensada en el diapasón: acordes, inversiones y conducción de voces." },
   { m: /chord finder/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Incredible Chord Finder", a: "Hal Leonard", s: "Diccionario de acordes con varias posiciones para cada uno." },
@@ -66,7 +67,6 @@ const BIB_DATOS = [
   { m: /carlevaro/, tipo: "libro", g: "Técnica y ejercicios", inst: "guitarra", a: "Abel Carlevaro", s: "Cuadernos de técnica: escalas, arpegios y mano izquierda." },
   { m: /segovia|escalas diatonicas/, tipo: "libro", g: "Técnica y ejercicios", inst: "guitarra", t: "Escalas diatónicas mayores y menores", a: "Andrés Segovia", s: "Las escalas de Segovia en todas las tonalidades: la rutina clásica de técnica." },
   { m: /kappel|bible of classical guitar/, tipo: "libro", g: "Técnica y ejercicios", inst: "guitarra", t: "The Bible of Classical Guitar Technique", a: "Hubert Käppel", s: "Manual completo de técnica clásica con ejercicios para cada aspecto." },
-  { m: /eduardo fernandez/, tipo: "libro", g: "Técnica y ejercicios", inst: "guitarra", t: "Técnica, mecanismo, aprendizaje", a: "Eduardo Fernández", s: "Cómo estudiar técnica entendiendo el mecanismo y el aprendizaje." },
   { m: /pumping nylon/, tipo: "libro", g: "Técnica y ejercicios", inst: "guitarra", t: "Pumping Nylon", a: "Scott Tennant", s: "Rutinas de técnica: arpegios, escalas, ligados y mano derecha." },
   { m: /hanon/, tipo: "libro", g: "Técnica y ejercicios", inst: "piano", a: "Charles-Louis Hanon", s: "Ejercicios de independencia y fuerza de dedos para el piano." },
   { m: /czerny/, tipo: "libro", g: "Técnica y ejercicios", inst: "piano", t: "Estudios op. 139", a: "Carl Czerny", s: "Estudios cortos y progresivos de técnica pianística." },
