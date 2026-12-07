@@ -16,6 +16,7 @@ const BIB_DATOS = [
   { m: /piston.*armonia|armonia.*piston/, libro: "piston" },
   { m: /eduardo fernandez|tecnica.*mecanismo.*aprendizaje/, libro: "ef" },
   { m: /figuras.*retorica|02marin/, libro: "marin" },
+  { m: /complete guide to blues guitar/, libro: "blues", inst: "guitarra" },
 
   // ---------- Teoría y armonía ----------
   { m: /apuntes de catedra/, tipo: "libro", g: "Teoría y armonía", t: "Apuntes de cátedra: curso de nivelación", a: "Facultad de Artes, UNC", s: "Apunte de ingreso a la carrera de música: lectura, ritmo, intervalos, escalas y acordes." },
@@ -57,7 +58,6 @@ const BIB_DATOS = [
   { m: /complete jazz guitar method/, tipo: "libro", g: "Métodos", inst: "guitarra", a: "Mel Bay", s: "Método de jazz: acordes, escalas, lectura y solos." },
   { m: /introduction to jazz blues guitar/, tipo: "libro", g: "Métodos", inst: "guitarra", s: "El blues de jazz en la guitarra: acordes, arpegios y frases." },
   { m: /introduction to jazz guitar soloing/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Introduction to Jazz Guitar Soloing", a: "Joseph Alexander", s: "Primeros pasos para improvisar jazz con arpegios y notas guía." },
-  { m: /complete guide to blues guitar/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "The Complete Guide to Blues Guitar: Rhythm Guitar", a: "Joseph Alexander", s: "Ritmo de blues: shuffle, comping y variantes del blues de 12 compases." },
   { m: /guitarra funk/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Dominio de la guitarra funk", a: "Joseph Alexander", s: "Rasguido de semicorcheas, apagados, acordes y riffs de funk." },
   { m: /101 rock licks/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "101 Rock Licks You Must Know", a: "Wolf Marshall", s: "Frases de rock de grandes guitarristas, explicadas una por una." },
   { m: /jazz blues guitar licks/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Jazz Blues Guitar Licks and Solos", s: "Frases y solos de blues con sabor a jazz para estudiar e imitar." },
