@@ -5,7 +5,24 @@ const RF = { sub: "referentes", cat: "todos", q: "", id: null };
 const iniciales = n => { const w = n.replace(/^The /, "").split(/\s+/).filter(x => /^[A-ZÁÉÍÓÚ]/.test(x)); return (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
 const refPorId = id => REFERENTES.find(r => r.id === id);
 const sinAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const ytBuscar = (r, obra) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${obra.replace(/\s+—.*$/, "")} ${r.cat === "pop" && r.id === "beatles" ? "The Beatles" : r.nombre}`)}`;
+// "Para escuchar" va a Spotify: si la grabación se encuentra (catálogo, ListenBrainz, Wikidata) suena en el reproductor de la app;
+// si no (obras de varios movimientos, por ejemplo), el enlace abre la búsqueda en Spotify.
+const rfArtista = r => r.id === "beatles" ? "The Beatles" : r.nombre;
+const rfObra = o => o.replace(/\s+—.*$/, "").replace(/\s*\((?:orquestación|[^)]*\d{4}[^)]*)\)\s*$/i, "").trim();
+const rfSpBuscar = (r, obra) => `https://open.spotify.com/search/${encodeURIComponent(`${rfObra(obra)} ${rfArtista(r)}`)}`;
+const CLAVE_RF_SP = "estudio-musical-ref-spotify";
+const RF_SP = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_RF_SP)) || {}; } catch (e) { return {}; } })();
+async function rfResolverSpotify(r, v) {
+  if (typeof spAutoLink !== "function") return;
+  const faltan = r.escuchar.map(([o]) => o).filter(o => !(r.id + "|" + o in RF_SP));
+  for (const o of faltan) {
+    let id = ""; try { id = await spAutoLink({ titulo: rfObra(o), artista: rfArtista(r) }); } catch (e) {}
+    RF_SP[r.id + "|" + o] = id || "";
+  }
+  if (faltan.length) try { localStorage.setItem(CLAVE_RF_SP, JSON.stringify(RF_SP)); } catch (e) {}
+  if (RF.id !== r.id) return;
+  v.querySelectorAll("[data-rfesc]").forEach(a => { const o = r.escuchar[+a.dataset.rfesc][0]; if (RF_SP[r.id + "|" + o]) a.classList.add("rf-sp-ok"); });
+}
 
 // Retratos: se piden a Wikipedia (sólo imágenes libres de Wikimedia Commons) y se guardan en este dispositivo.
 const WIKI = { bach: "Johann Sebastian Bach", mozart: "Wolfgang Amadeus Mozart", beethoven: "Ludwig van Beethoven", schumann: "Robert Schumann", chopin: "Frédéric Chopin", debussy: "Claude Debussy", ravel: "Maurice Ravel", stravinsky: "Igor Stravinsky", schoenberg: "Arnold Schönberg", bartok: "Béla Bartók", ginastera: "Alberto Ginastera", guastavino: "Carlos Guastavino", piazzolla: "Astor Piazzolla", gardel: "Carlos Gardel", yupanqui: "Atahualpa Yupanqui", sosa: "Mercedes Sosa", ramirez: "Ariel Ramírez", spinetta: "Luis Alberto Spinetta", garcia: "Charly García", cerati: "Gustavo Cerati", paez: "Fito Páez", ellington: "Duke Ellington", monk: "Thelonious Monk", davis: "Miles Davis", evans: "Bill Evans", coltrane: "John Coltrane", jobim: "Antônio Carlos Jobim", beatles: "The Beatles", wonder: "Stevie Wonder", eno: "Brian Eno", hendrix: "Jimi Hendrix", pacodelucia: "Paco de Lucía", brouwer: "Leo Brouwer", jamerson: "James Jamerson", pastorius: "Jaco Pastorius", boulanger: "Nadia Boulanger", piston: "Walter Piston", vega: "Carlos Vega (musicólogo)", demaria: "Mauro De María" };
@@ -106,13 +123,19 @@ function refFicha(v, r) {
   <div class="rf-cab">${refAv(r, "rf-av-g")}<div><h1>${esc(r.nombre)}</h1><p class="lead" style="margin:0">${esc(r.rol)} · ${esc(r.anios)} · ${esc(r.pais)}</p></div></div>
   <div class="rf-bio">${r.bio.map(p => `<p>${esc(p)}</p>`).join("")}</div>
   ${r.estudiar.length ? `<h2>Qué estudiar</h2><div class="rf-est">${r.estudiar.map((e, i) => `<div class="rf-est-i"><span class="rf-num">${i + 1}</span><div class="grow"><b>${esc(e.t)}</b><p>${esc(e.d)}</p>${e.ir ? `<button class="btn sm" data-rfir="${i}">${esc(ETQ_IR(e.ir))}${ic("adelante", 14)}</button>` : ""}</div></div>`).join("")}</div>` : ""}
-  ${r.escuchar.length ? `<h2>Para escuchar</h2><div class="rf-esc">${r.escuchar.map(([o, a]) => `<a class="rf-esc-i" href="${ytBuscar(r, o)}" target="_blank" rel="noopener"><span class="rf-play">${ic("play", 14)}</span><span class="grow">${esc(o)}</span><span class="muted small">${esc(a)}</span>${ic("enlace", 14)}</a>`).join("")}</div><p class="small muted">Los enlaces abren una búsqueda en YouTube.</p>` : ""}
+  ${r.escuchar.length ? `<h2>Para escuchar</h2><div class="rf-esc">${r.escuchar.map(([o, a]) => `<a class="rf-esc-i" data-rfesc="${r.escuchar.findIndex(x => x[0] === o)}" href="${rfSpBuscar(r, o)}" target="_blank" rel="noopener"><span class="rf-play">${ic("play", 14)}</span><span class="grow">${esc(o)}</span><span class="muted small">${esc(a)}</span>${ic("enlace", 14)}</a>`).join("")}</div><p class="small muted">Suenan en Spotify: si encuentro la grabación, se escucha acá mismo; si no, se abre la búsqueda en Spotify.</p>` : ""}
   ${r.frases.length ? `<h2>Frases</h2>${r.frases.map(f => refFraseHTML(f)).join("")}` : ""}
   ${r.rel?.length ? `<h2>Conectado con</h2><div class="rf-rel">${r.rel.map(refPorId).filter(Boolean).map(x => `<button class="rf-chip" data-rf="${x.id}">${refAv(x, "rf-av-s")}${esc(x.nombre)}</button>`).join("")}</div>` : ""}
   ${typeof abrirAsistente === "function" ? `<div class="rf-falta" style="margin-top:28px"><span class="muted">${ic("chat", 18)}</span><span class="grow">Investigá más a fondo: el asistente busca en internet y te responde con fuentes.</span><button class="btn sm primary" id="rfInvestigar">Investigar a fondo</button></div>` : ""}`;
   $("#rfVolver").onclick = () => { RF.id = null; render(); };
   pintarFotos(v);
   v.querySelectorAll("[data-rfir]").forEach(b => b.onclick = () => irDesdeReferente(r.estudiar[+b.dataset.rfir].ir));
+  v.querySelectorAll("[data-rfesc]").forEach(a => a.onclick = e => {
+    const o = r.escuchar[+a.dataset.rfesc][0]; const id = RF_SP[r.id + "|" + o];
+    if (!id || typeof spReproducir !== "function") return; // sin grabación encontrada: abre la búsqueda en Spotify
+    e.preventDefault(); spReproducir({ titulo: rfObra(o), artista: rfArtista(r), spotify: id });
+  });
+  if (r.escuchar.length) rfResolverSpotify(r, v);
   v.querySelectorAll("[data-rf]").forEach(b => b.onclick = () => { RF.id = b.dataset.rf; render(); window.scrollTo(0, 0); });
   $("#rfInvestigar") && ($("#rfInvestigar").onclick = () => abrirAsistente(`Investigá a fondo sobre ${r.nombre} (${r.rol}) para alguien que estudia piano y guitarra: su lenguaje musical, recursos concretos para practicar, obras clave para analizar y frases suyas verificadas con fuente.`));
 }

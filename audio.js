@@ -95,8 +95,34 @@ const Sonido = (() => {
   }
   function nuevoBus() { busActual?.stop(); busActual = bus(); return busActual; }
   function callar() { busActual?.stop(); busActual = null; }
-  function nota(midi, t, dur = 1, vel = 0.35, dest = null) {
+  // Cuerda pulsada (Karplus-Strong) para que guitarra y bajo suenen a cuerda y no a piano. Se calcula una vez por nota.
+  const cuerdas = new Map();
+  function bufCuerda(midi, tipo) {
+    const k = tipo + midi; if (cuerdas.has(k)) return cuerdas.get(k);
+    const c = ac(), sr = c.sampleRate, f = freq(midi), bajo = tipo === "bajo";
+    const T = bajo ? 2.4 : Math.max(0.9, 2.8 - (midi - 40) * 0.04); const len = Math.floor(sr * T);
+    const N = Math.max(2, Math.round(sr / f)); const ring = new Float32Array(N);
+    let prev = 0; for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; prev = bajo ? prev * 0.8 + r * 0.2 : prev * 0.3 + r * 0.7; ring[i] = prev; }
+    const s = Math.min(0.9996, Math.pow(0.001, 1 / (f * T))); const buf = c.createBuffer(1, len, sr); const d = buf.getChannelData(0);
+    let idx = 0, pico = 0, dc = 0, prevOut = 0;
+    for (let i = 0; i < len; i++) {
+      const a = ring[idx], b = ring[(idx + 1) % N]; const y = s * (bajo ? 0.5 * (a + b) : 0.55 * a + 0.45 * b); ring[idx] = y; idx = (idx + 1) % N;
+      const out = y - prevOut + 0.995 * dc; prevOut = y; dc = out; d[i] = out; pico = Math.max(pico, Math.abs(out));
+    }
+    if (pico > 0) for (let i = 0; i < len; i++) d[i] /= pico;
+    cuerdas.set(k, buf); return buf;
+  }
+  function cuerda(midi, t, dur, vel, dest, tipo) {
+    const c = ac(); const src = c.createBufferSource(); src.buffer = bufCuerda(midi, tipo);
+    const g = c.createGain(); const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = tipo === "bajo" ? 1400 : 5200;
+    const v = Math.min(1, vel * (tipo === "bajo" ? 2.2 : 1.7));
+    g.gain.setValueAtTime(v, t); g.gain.setTargetAtTime(0.0001, t + dur, 0.09);
+    src.connect(f); f.connect(g); g.connect(dest || master); src.start(t); src.stop(t + dur + 0.8);
+  }
+  // timbre: "piano" (por defecto, el piano elegido en Sonido), "guitarra" o "bajo"
+  function nota(midi, t, dur = 1, vel = 0.35, dest = null, timbre = "piano") {
     if (salida) return salida(midi, t, dur, Math.min(1, vel / 0.42), dest && busDe.get(dest));
+    if (timbre === "guitarra" || timbre === "bajo") return cuerda(midi, t, dur, vel, dest, timbre);
     const m = muestra(midi, t, vel, Math.min(1, vel / 0.42), dest || master);
     if (m) { m.g.gain.setTargetAtTime(0.0001, t + dur, 0.12); m.src.stop(t + dur + 1); return; }
     const c = ac();

@@ -73,13 +73,18 @@ function clasificarAcordes(linea) {
   pal.forEach(s => s.k = "otro");
   return segs;
 }
+// Rótulos de cuerda que aparecen en los cifrados: "e|", "E:", "e1|", "1)", "I(e)", "VI(E) -|", "(Mi)", "Sol|", "B -"…
+const CN_CUERDA_LAT = { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", si: "B" };
+const CN_RE_TAB = /^(\s*(?:(?:[IVX]{1,3}|[1-7])\s*[).:]?\s*)?\(?\s*((?:[A-Ga-g]|[Dd]o|[Rr]e|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)[#b♯♭]?)?\s*\)?\s*[1-7]?\s*)([|:]{0,2})(.*)$/;
 function lineaTab(s) {
-  const m = s.match(/^\s*([A-Ga-g][#b]?)?\s*([|:]{0,2})(.*)$/); if (!m) return null;
-  const cuerpo = m[3].replace(/\s+$/, ""); const guiones = (cuerpo.match(/-/g) || []).length;
-  if (!m[2] && !/^-/.test(cuerpo)) return null;
+  const m = s.match(CN_RE_TAB); if (!m) return null;
+  const cuerpo = m[4].replace(/\s+$/, ""); const guiones = (cuerpo.match(/[-—–]/g) || []).length;
+  if (!m[3] && !/^[-—–]/.test(cuerpo)) return null;
   if (guiones < 6 || guiones / Math.max(1, cuerpo.length) < 0.4) return null;
   if (/[a-zA-Z]{3,}/.test(cuerpo)) return null;
-  return { nombre: m[1] || "", cuerpo };
+  let nombre = m[2] || ""; const lat = CN_CUERDA_LAT[nombre.replace(/[#b♯♭]$/, "").toLowerCase()];
+  if (lat && nombre.length > 1) nombre = (nombre[0] === nombre[0].toLowerCase() && lat === "E" ? "e" : lat) + nombre.slice(nombre.replace(/[#b♯♭]$/, "").length).replace("♯", "#").replace("♭", "b");
+  return { nombre, cuerpo: cuerpo.replace(/[—–]/g, "-"), ini: m[1].length + m[3].length };
 }
 const CN_AFIN = { 6: [64, 59, 55, 50, 45, 40], 7: [64, 59, 55, 50, 45, 40, 35], 4: [43, 38, 33, 28], 5: [43, 38, 33, 28, 23] };
 const CN_ETIQ = { 6: ["e", "B", "G", "D", "A", "E"], 7: ["e", "B", "G", "D", "A", "E", "B"], 4: ["G", "D", "A", "E"], 5: ["G", "D", "A", "E", "B"] };
@@ -99,12 +104,13 @@ function armarTab(lineas) {
     while ((m = re.exec(l.cuerpo))) {
       let f = +m[0]; if (m[0].length > 2 || f > 24) continue;
       const antes = l.cuerpo[m.index - 1] || "", despues = l.cuerpo[m.index + m[0].length] || "";
-      notas.push({ col: m.index, s, f, midi: base[s] + f, ligado: /[hHpP\/\\]/.test(antes), bend: /[\^bB]/.test(despues) });
+      notas.push({ col: m.index, len: m[0].length, s, f, midi: base[s] + f, ligado: /[hHpP\/\\]/.test(antes), bend: /[\^bB]/.test(despues) });
     }
   });
   notas.sort((a, b) => a.col - b.col || a.s - b.s);
   const ancho = Math.max(...lineas.map(l => l.cuerpo.length));
-  return { lineas, afin: base, etiquetas: base.map((m, i) => i === 0 && n >= 6 ? CN_SOST[m % 12].toLowerCase() : CN_SOST[m % 12]), notas, ancho, nota };
+  return { lineas, afin: base, etiquetas: base.map((m, i) => i === 0 && n >= 6 ? CN_SOST[m % 12].toLowerCase() : CN_SOST[m % 12]), notas, ancho, nota, ini: lineas[0].ini || 0,
+    timbre: n <= 5 && base[0] < 50 ? "bajo" : "guitarra" };
 }
 
 function leerCancion(texto) {
@@ -120,7 +126,9 @@ function leerCancion(texto) {
       while (j < crudas.length && lineaTab(crudas[j])) run.push(lineaTab(crudas[j++]));
       if (run.length >= 4) {
         const tam = run.length <= 7 ? run.length : run.length % 6 === 0 ? 6 : run.length % 4 === 0 ? 4 : run.length;
-        for (let k = 0; k < run.length; k += tam) push({ t: "tab", tab: armarTab(run.slice(k, k + tam)), titulo: ultimoTitulo, parte: ++parteTab });
+        const previa = out[out.length - 1]; const sobre = previa?.t === "ac" && tam === run.length ? previa : null;
+        if (sobre) sobre.sobreTab = true; // los acordes escritos arriba de la tablatura se dibujan dentro de ella, alineados
+        for (let k = 0; k < run.length; k += tam) push({ t: "tab", tab: armarTab(run.slice(k, k + tam)), titulo: ultimoTitulo, parte: ++parteTab, acs: k === 0 ? sobre : null });
         i = j; continue;
       }
     }
@@ -330,11 +338,14 @@ function cnParar() {
   document.querySelectorAll("[data-cnplay]").forEach(b => b.innerHTML = `${ic("play", 16)}${b.dataset.cnplay}`);
   Sonido.callar();
 }
-function tocarCancion(acs, semis, bpm = 84) {
+// En guitarra suena rasgueada con la misma digitación que se ve (y el capo); en piano, en bloque con el piano elegido
+function tocarCancion(acs, semis, bpm = 84, inst = "piano", semisForma = semis) {
   cnParar(); if (!acs.length) return;
   const bus = Sonido.nuevoBus(); const seg = 60 / bpm * 2; const t0 = Sonido.ac().currentTime + 0.08; const timers = [];
   acs.forEach((a, k) => {
-    midisCn(a, semis).forEach(m => Sonido.nota(m, t0 + k * seg, seg * 0.95, 0.2, bus.out));
+    const vz = inst === "guitarra" ? cnVoicing(a, semisForma) : null;
+    if (vz) [0, 0.5, 1, 1.5].forEach((b, j) => { const ms = j % 2 ? vz.v.midis.slice().reverse().slice(0, 4) : vz.v.midis; ms.forEach((m, q) => Sonido.nota(m + (semis - semisForma), t0 + k * seg + b * seg / 2 + q * (j % 2 ? 0.012 : 0.018), seg * 0.5, j ? 0.13 : 0.18, bus.out, "guitarra")); });
+    else midisCn(a, semis).forEach(m => Sonido.nota(m, t0 + k * seg, seg * 0.95, 0.2, bus.out));
     timers.push(setTimeout(() => {
       document.querySelectorAll(".cn-ac.sonando").forEach(e => e.classList.remove("sonando"));
       const el = document.querySelector(`.cn-ac[data-i="${a.i}"]`);
@@ -349,15 +360,19 @@ function tocarTab(tab, idx, vel, trans = 0) {
   const bus = Sonido.nuevoBus(); const paso = 0.085 / vel; const col0 = tab.notas[0].col; const t0 = Sonido.ac().currentTime + 0.06;
   tab.notas.forEach((n, k) => {
     const sig = tab.notas.slice(k + 1).find(x => x.s === n.s); const dur = Math.min(1.2, sig ? (sig.col - n.col) * paso : 0.9);
-    Sonido.nota(n.midi + trans, t0 + (n.col - col0) * paso, Math.max(0.15, dur), n.ligado ? 0.22 : 0.32, bus.out);
-    if (n.bend) Sonido.nota(n.midi + trans + 2, t0 + (n.col - col0) * paso + Math.max(0.1, dur * 0.45), Math.max(0.12, dur * 0.55), 0.2, bus.out);
+    Sonido.nota(n.midi + trans, t0 + (n.col - col0) * paso, Math.max(0.15, dur), n.ligado ? 0.22 : 0.32, bus.out, tab.timbre);
+    if (n.bend) Sonido.nota(n.midi + trans + 2, t0 + (n.col - col0) * paso + Math.max(0.1, dur * 0.45), Math.max(0.12, dur * 0.55), 0.2, bus.out, tab.timbre);
   });
   const pre = document.querySelector(`[data-tabpre="${idx}"]`); let cursor = null;
   if (pre) { cursor = document.createElement("div"); cursor.className = "cn-cursor"; pre.appendChild(cursor); }
-  const fin = tab.notas[tab.notas.length - 1].col;
+  const fin = tab.notas[tab.notas.length - 1].col; let prox = 0;
   const anim = () => {
     const col = col0 + (Sonido.ac().currentTime - t0) / paso;
     if (cursor) cursor.style.left = `calc(${(3 + Math.max(col0, col)).toFixed(2)}ch + 14px)`;
+    if (pre) { // se iluminan los trastes a medida que suenan
+      while (prox < tab.notas.length && tab.notas[prox].col <= col) { const el = pre.querySelector(`[data-tn="${prox}"]`); if (el) { el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 260); } prox++; }
+      if (cursor && cursor.offsetLeft > pre.scrollLeft + pre.clientWidth - 40) pre.scrollLeft = cursor.offsetLeft - pre.clientWidth / 3;
+    }
     if (col > fin + 8) return cnParar();
     if (CN.sonando) CN.sonando.raf = requestAnimationFrame(anim);
   };
@@ -491,21 +506,29 @@ function cnVer(v) {
   const sugerido = t ? sugerirCapo(A.unicos, trans) : 0;
   const tabsTodas = L.tabs;
 
+  // Renglón de acordes; "corre" mueve las columnas (acordes escritos arriba de una tablatura)
+  const acFila = (o, corre = 0) => {
+    let s = "", pos = 0, finOrig = 0;
+    o.segs.forEach(g => {
+      const txt = g.k === "ac" ? conv(g.txt) : g.txt; const gc = Math.max(0, g.col + corre);
+      const col = Math.max(gc, pos + (gc > finOrig && pos > 0 ? 1 : 0));
+      s += " ".repeat(Math.max(0, col - pos)) + (g.k === "ac" ? `<b class="cn-ac" data-i="${g.i}" tabindex="0">${esc(txt)}</b>` : `<span class="cn-x">${esc(txt)}</span>`);
+      pos = col + txt.length; finOrig = gc + g.txt.length;
+    });
+    return s;
+  };
+  // Cada traste es tocable y se ilumina al sonar
+  const tabFila = (T, l, s) => {
+    let h = "", p = 0;
+    T.notas.forEach((n, k) => { if (n.s !== s) return; h += esc(l.cuerpo.slice(p, n.col)) + `<span class="cn-tn" data-tn="${k}">${esc(l.cuerpo.substr(n.col, n.len || String(n.f).length))}</span>`; p = n.col + (n.len || String(n.f).length); });
+    return (h + esc(l.cuerpo.slice(p))).replace(/\|/g, `<i class="cn-tb">|</i>`);
+  };
   const htmlLinea = (o, k) => {
     if (o.t === "vacia") return `<div class="cn-l cn-v"></div>`;
     if (o.t === "sec") { const sig = L.lineas.slice(k + 1).find(x => x.t !== "vacia"); if (sig?.t === "tab" && sig.titulo === o.txt) return ""; return `<div class="cn-sec" id="cnL${k}">${esc(o.txt)}</div>`; }
     if (o.t === "meta") return `<div class="cn-meta">${esc(o.txt)}</div>`;
     if (o.t === "letra") return `<div class="cn-l">${esc(o.txt)}</div>`;
-    if (o.t === "ac") {
-      let s = "", pos = 0, finOrig = 0;
-      o.segs.forEach(g => {
-        const txt = g.k === "ac" ? conv(g.txt) : g.txt;
-        const col = Math.max(g.col, pos + (g.col > finOrig && pos > 0 ? 1 : 0));
-        s += " ".repeat(Math.max(0, col - pos)) + (g.k === "ac" ? `<b class="cn-ac" data-i="${g.i}" tabindex="0">${esc(txt)}</b>` : `<span class="cn-x">${esc(txt)}</span>`);
-        pos = col + txt.length; finOrig = g.col + g.txt.length;
-      });
-      return `<div class="cn-l cn-acl">${s}</div>`;
-    }
+    if (o.t === "ac") return o.sobreTab ? "" : `<div class="cn-l cn-acl">${acFila(o)}</div>`;
     if (o.t === "tab") {
       const idx = tabsTodas.indexOf(o); const T = o.tab; const pcs = [...new Set(T.notas.map(n => (n.midi + trans + 120) % 12))];
       const enEscala = t && pcs.every(pc => CN_DIAT[t.modo].some(([g]) => (pc - t.pc + 12) % 12 === g));
@@ -516,7 +539,7 @@ function cnVer(v) {
         <div class="cn-tab-h"><b>${esc(titulo)}</b><span class="grow"></span>
           <button class="btn sm" data-cnplay="Escuchar" data-tabi="${idx}">${ic("play", 16)}Escuchar</button>
           <button class="btn sm ghost" data-tabmastil="${idx}">${ic("acordes", 16)}Diapasón</button></div>
-        <pre class="cn-tab-pre" data-tabpre="${idx}">${T.lineas.map((l, s) => `${esc(T.etiquetas[s].padEnd(2))}|${esc(l.cuerpo)}`).join("\n")}</pre>
+        <pre class="cn-tab-pre" data-tabpre="${idx}">${o.acs ? `<span class="cn-tab-acs">${acFila(o.acs, 3 - T.ini)}</span>\n` : ""}${T.lineas.map((l, s) => `<span class="cn-tab-cu">${esc(T.etiquetas[s].padEnd(2))}</span>|${tabFila(T, l, s)}`).join("\n")}</pre>
         <div class="cn-tab-info small muted">${T.notas.length ? `${T.notas.length} notas${frets.length ? ` · trastes ${fmin} a ${fmax}${fmin >= 5 ? ` (posición ${["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"][Math.max(1, fmin)] || fmin})` : ""}` : ""}${t ? ` · ${enEscala ? `todas sus notas son de ${nombreTono(tSuena)}` : `usa notas fuera de ${nombreTono(tSuena)}`}` : ""}${trans ? ` · transportada ${trans > 0 ? "+" : ""}${trans}` : ""}` : "Sin notas legibles"}${T.nota ? ` · ${esc(T.nota)}` : ""}</div>
         ${T.notas.length ? `<div class="cn-tab-notas">${nombres.map(n => `<span>${esc(n)}</span>`).join("")}</div>` : ""}
         <div class="cn-tab-mastil" data-tabm="${idx}" hidden></div>
@@ -525,7 +548,7 @@ function cnVer(v) {
     return "";
   };
 
-  const acUnicos = A.unicos;
+  const acUnicos = A.unicos; const conTrad = !!(CN.trad && c.trad && typeof trDe === "function");
   const deLibro = c.fuente?.tipo === "cancionero" && typeof rvPanelHTML === "function"; const verOrig = deLibro && CN.orig;
   if (deLibro && typeof CIF !== "undefined" && !CIF.mapa && !CIF.leido) { CIF.leido = true; cifCargar().then(() => { if (CIF.mapa && CN.vista === "ver") render(); }); }
   const nueva = deLibro ? rvVersionNueva(c) : null;
@@ -533,7 +556,7 @@ function cnVer(v) {
   <button class="btn ghost sm" id="cnVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}Canciones</button>
   <div class="cn-cab">
     <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : c.fuente?.tipo === "cancionero" ? `${c.artista ? " · " : ""}${esc(c.fuente.libro || "tu cancionero")}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""}` : ""}</p></div>
-    <div class="cn-cab-acc">${deLibro ? `<button class="btn sm ${verOrig ? "sel" : ""}" id="cnVerOrig">${ic("ojo", 16)}${verOrig ? "Ocultar el original" : "Ver el original"}</button>` : ""}<button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>${typeof rpAvisar === "function" ? `<button class="btn sm ghost" id="cnAviso">${ic("alerta", 16)}Avisar un error</button>` : ""}</div>
+    <div class="cn-cab-acc">${typeof trBotonHTML === "function" ? trBotonHTML(c, L) : ""}${deLibro ? `<button class="btn sm ${verOrig ? "sel" : ""}" id="cnVerOrig">${ic("ojo", 16)}${verOrig ? "Ocultar el original" : "Ver el original"}</button>` : ""}<button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>${typeof rpAvisar === "function" ? `<button class="btn sm ghost" id="cnAviso">${ic("alerta", 16)}Avisar un error</button>` : ""}</div>
   </div>
   ${nueva ? `<p class="small cn-aviso rv-nueva">${ic("check", 14)}Hay una versión corregida de este cifrado en tus cancioneros${c.fuente.editado ? " (si la usás, reemplaza los cambios que le hiciste)" : ""}. <button class="btn sm" id="cnUsarNueva">Usarla</button></p>` : ""}
 
@@ -548,8 +571,8 @@ function cnVer(v) {
   ${L.meta.capo && !capo ? `<p class="small muted cn-aviso">El cifrado original indica capo en el traste ${L.meta.capo}. <button class="btn sm ghost" id="cnCapoMeta">Usarlo</button></p>` : ""}
 
   <div class="cn-acordes">${acUnicos.map(u => {
-    const nom = conv(u.orig); const grDe = new Map(); const vz = cnVoicing(parsearAc(u.orig), semisForma);
-    return `<button class="cn-chip" data-chip="${esc(u.orig)}" title="${esc(u.fn?.txt || "")}">${CN.inst === "guitarra" && vz ? svgDiagrama(vz.v, vz.raiz, grDe, { chico: true }) : ""}<b>${esc(nom)}</b>${u.rom ? `<span>${esc(u.rom)}</span>` : ""}</button>`;
+    const nom = conv(u.orig); const grDe = new Map(); const pa = parsearAc(u.orig); const vz = pa ? cnVoicing(pa, semisForma) : null;
+    return `<button class="cn-chip" data-chip="${esc(u.orig)}" title="${esc(u.fn?.txt || "")}">${CN.inst === "guitarra" && vz ? svgDiagrama(vz.v, vz.raiz, grDe, { chico: true }) : CN.inst === "piano" && pa?.pc !== undefined ? cnMiniPiano(midisCn(pa, trans), (pa.pc + trans + 120) % 12) : ""}<b>${esc(nom)}</b>${u.rom ? `<span>${esc(u.rom)}</span>` : ""}</button>`;
   }).join("")}</div>
 
   ${spPanelHTML(c)}
@@ -561,8 +584,12 @@ function cnVer(v) {
     ${segHTML("inst", [["guitarra", "Guitarra"], ["piano", "Piano"]], CN.inst)}
   </div>
 
+  ${typeof trPanelHTML === "function" ? trPanelHTML(c, L) : ""}
   <div class="cn-cuerpo${verOrig ? " con-orig" : ""}">
-    <div class="cn-hoja" style="--cn-tam:${CN.tam}px">${L.lineas.map(htmlLinea).join("")}</div>
+    <div class="cn-hoja${conTrad ? " con-trad" : ""}" style="--cn-tam:${CN.tam}px">${L.lineas.map(conTrad ? (o, k) => {
+      const h = htmlLinea(o, k); if (!h) return ""; if (o.t === "tab" || o.t === "sec") return h;
+      const tr = o.t === "letra" ? trDe(c, o.txt) : null; return `${h}<div class="cn-t">${tr ? esc(tr) : ""}</div>`;
+    } : htmlLinea).join("")}</div>
     ${verOrig ? rvPanelHTML() : ""}<aside class="cn-analisis"${verOrig ? " hidden" : ""}>
       <h3>Lo que entendí</h3>
       <div class="cn-dato"><span class="muted small">Tonalidad</span><b>${t ? esc(nombreTono(tSuena)) : "No pude deducirla"}</b>${t && !t.seguro ? `<span class="small muted">probable (podría ser su relativo)</span>` : ""}${L.meta.tono ? `<span class="small muted">El cifrado dice: ${esc(L.meta.tono)}</span>` : ""}</div>
@@ -607,12 +634,17 @@ function cnVer(v) {
     CN.scroll = CN.scroll ? 0 : CN.vel; $("#cnScroll").classList.toggle("sel", !!CN.scroll); cnAutoScroll(!!CN.scroll);
   };
   spEnlazar(c, guardarC); spAutoAlVer(c, guardarC);
+  if (typeof trEnlazar === "function") trEnlazar(c, L);
   $("#cnTocar").onclick = () => {
     if (CN.sonando) { cnParar(); return; }
-    tocarCancion(L.acordes.filter(a => a.pc !== undefined), trans); $("#cnTocar").innerHTML = `${ic("stop", 16)}Parar`;
+    tocarCancion(L.acordes.filter(a => a.pc !== undefined), trans, 84, CN.inst, semisForma); $("#cnTocar").innerHTML = `${ic("stop", 16)}Parar`;
   };
   v.querySelectorAll("[data-tabi]").forEach(b => b.onclick = () => {
     const playing = b.textContent.includes("Parar"); cnParar(); if (!playing) tocarTab(tabsTodas[+b.dataset.tabi].tab, +b.dataset.tabi, 1, trans);
+  });
+  v.querySelectorAll("[data-tabpre]").forEach(pre => pre.onclick = e => {
+    const el = e.target.closest("[data-tn]"); if (!el) return; const T = tabsTodas[+pre.dataset.tabpre].tab; const n = T.notas[+el.dataset.tn];
+    Sonido.nota(n.midi + trans, Sonido.ac().currentTime + 0.02, 1.4, 0.32, null, T.timbre); el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 300);
   });
   v.querySelectorAll("[data-tabmastil]").forEach(b => b.onclick = () => {
     const i = +b.dataset.tabmastil; const box = v.querySelector(`[data-tabm="${i}"]`); box.hidden = !box.hidden;
@@ -623,6 +655,18 @@ function cnVer(v) {
   v.querySelectorAll("[data-chip]").forEach(b => b.onclick = () => abrir(b.dataset.chip, b));
   $("#cnPreguntar") && ($("#cnPreguntar").onclick = () => abrirAsistente(`Sobre la canción "${c.titulo}"${c.artista ? ` de ${c.artista}` : ""} (tonalidad ${t ? nombreTono(tSuena) : "?"}; acordes: ${acUnicos.map(u => u.txt).join(", ")}): `));
   if (CN.scroll) cnAutoScroll(true);
+}
+// Teclado chico para los acordes de arriba cuando el instrumento es piano
+function cnMiniPiano(midis, raiz) {
+  if (!midis?.length) return "";
+  const lo = Math.min(...midis), desde = lo - (lo % 12), hasta = Math.max(desde + 23, Math.max(...midis));
+  const negra = m => [1, 3, 6, 8, 10].includes(m % 12); const W = 7, H = 40, set = new Set(midis); let x = 0, bl = "", ng = "";
+  for (let m = desde; m <= hasta; m++) {
+    const on = set.has(m), col = on ? (m % 12 === raiz ? "var(--accent)" : "#1f2328") : null;
+    if (!negra(m)) { bl += `<rect x="${x}" y="0" width="${W}" height="${H}" rx="1.5" fill="#fff" stroke="#d6d6d2" stroke-width=".8"/>${on ? `<circle cx="${x + W / 2}" cy="${H - 6}" r="2.6" fill="${col}"/>` : ""}`; x += W; }
+    else { const bx = x - W * 0.32; ng += `<rect x="${bx}" y="0" width="${W * 0.64}" height="${H * 0.6}" rx="1" fill="${on ? col : "#2a2d33"}"/>`; }
+  }
+  return `<svg class="cn-mini-piano" viewBox="-1 -1 ${x + 2} ${H + 2}" width="${x + 2}" height="${H + 2}" aria-hidden="true">${bl}${ng}</svg>`;
 }
 function cnVoicing(a, semis) {
   const pc = (a.pc + semis + 120) % 12;
@@ -652,7 +696,7 @@ function cnPop(a, semisForma, trans, nombre, u) {
     <div class="row" style="margin-top:10px"><button class="btn sm primary" id="cnPopT">${ic("play", 16)}Escuchar</button>${tipo && typeof irA === "function" ? `<button class="btn sm" id="cnPopAc">Ver en Acordes</button>` : ""}</div>
     ${typeof rvEditarDigitacion === "function" && CN.inst === "guitarra" && tipo ? `<div class="row cn-pop-rev">${v?.propia ? `<span class="small rv-tuya">${ic("check", 12)}Digitación tuya</span>` : ""}<button class="btn sm ghost" id="cnPopDig">${ic("lapiz", 14)}Corregir digitación</button><button class="btn sm ghost" id="cnPopAviso">${ic("alerta", 14)}Avisar un error</button></div>` : ""}`;
   pop.hidden = false;
-  const sonar = () => CN.inst === "guitarra" && v ? tocarMidis(v.midis.map(m => m + (trans - semisForma)), 0.03, 1.8) : tocarMidis(midisCn(a, trans), 0.01, 1.8);
+  const sonar = () => CN.inst === "guitarra" && v ? tocarMidis(v.midis.map(m => m + (trans - semisForma)), 0.03, 1.8, "guitarra") : tocarMidis(midisCn(a, trans), 0.01, 1.8);
   sonar();
   $("#cnPopX").onclick = () => { pop.hidden = true; CN.pop = null; };
   $("#cnPopT").onclick = sonar;

@@ -362,7 +362,7 @@ function programar() {
   if (P.espera && P.req !== null) hasta = Math.min(hasta, P.pieza.pasos[P.req].t + (P.esperando || !reqCumplido() ? -0.0001 : 0.25));
   while (P.sig < ns.length && ns[P.sig].t < Math.min(hasta, fin)) {
     const n = ns[P.sig++];
-    if (audible(n)) Sonido.nota(n.midi, P.t0 + (n.t - P.p0) / P.vel, Math.max(0.1, Math.min(n.d, fin - n.t) / P.vel * 0.95), 0.12 + 0.22 * n.vel);
+    if (audible(n)) Sonido.nota(n.midi, P.t0 + (n.t - P.p0) / P.vel, Math.max(0.1, Math.min(n.d, fin - n.t) / P.vel * 0.95), 0.12 + 0.22 * n.vel, null, timbreDe(n.midi));
   }
   if (ahora >= fin) {
     if (P.loop) { P.tocando = false; clearInterval(P.int); irAPos(P.pieza.compases[P.loop[0] - 1]); pPlay(); }
@@ -393,7 +393,7 @@ function paso(dir) {
   let i = P.pasoIdx + dir; if (dir > 0 && P.pos < ps[0].t) i = 0; i = Math.max(0, Math.min(ps.length - 1, i));
   irAPos(ps[i].t + 0.001);
   // Hace sonar lo que empieza en ese paso
-  const t = ps[i].t; P.pieza.notas.filter(n => Math.abs(n.t - t) < 0.011 && audible(n)).forEach(n => Sonido.nota(n.midi, Sonido.ac().currentTime + 0.02, Math.min(n.d, 1.5), 0.3));
+  const t = ps[i].t; P.pieza.notas.filter(n => Math.abs(n.t - t) < 0.011 && audible(n)).forEach(n => Sonido.nota(n.midi, Sonido.ac().currentTime + 0.02, Math.min(n.d, 1.5), 0.3, null, timbreDe(n.midi)));
 }
 function sonandoEn(pos) { return P.pieza.notas.filter(n => n.t <= pos + 0.005 && n.t + n.d > pos + 0.005); }
 function compasEn(pos) { const c = P.pieza.compases; let i = 0; while (i + 1 < c.length && c[i + 1] <= pos + 0.001) i++; return i + 1; }
@@ -418,6 +418,8 @@ function dibujarInfo(s) {
     <div class="pi-manos small">${der.length ? `<span><i style="background:${COLOR.R}"></i>Derecha: ${der.join(" · ")}</span>` : ""}${izq.length ? `<span><i style="background:${COLOR.L}"></i>Izquierda: ${izq.join(" · ")}</span>` : ""}</div>`
     : `<div class="muted small">Silencio. Dale play o avanzá paso a paso.</div>`;
 }
+// El selector de instrumento también cambia el sonido: guitarra suena a guitarra; en bajo, la línea grave suena a bajo
+const timbreDe = midi => P.vista === "guitarra" ? "guitarra" : P.vista === "bajo" && midi < 55 ? "bajo" : "piano";
 function dibujarInstrumento(s) {
   const el = document.getElementById("pInst"); if (!el) return;
   if (P.vista === "bajo") { const graves = s.length ? [s.reduce((a, b) => a.midi < b.midi ? a : b)] : []; el.innerHTML = svgDiapason(graves, [55, 50, 45, 40], "Bajo: se muestra la nota más grave (la línea de bajo)."); return; }
@@ -528,7 +530,7 @@ async function vistaPartituras(v) {
   </div>
   <div class="row" style="margin-top:12px;gap:22px">
     <div class="seg" id="pEsc">${[["ambas", "Ambas manos"], ["derecha", "Solo derecha"], ["izquierda", "Solo izquierda"]].map(([k, l]) => `<button data-esc="${k}" class="${P.escuchar === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div class="seg">${[["piano", "Teclado"], ["guitarra", "Guitarra"], ["bajo", "Bajo"]].map(([k, l]) => `<button data-vista="${k}" class="${P.vista === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="row" style="gap:8px"><span class="small muted">Ver y escuchar en</span><div class="seg" id="pInstSel">${[["piano", "Teclado"], ["guitarra", "Guitarra"], ["bajo", "Bajo"]].map(([k, l]) => `<button data-pvista="${k}" class="${P.vista === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="row" style="gap:6px"><span class="small muted">Repetir compases</span>
       <input type="number" id="pL1" min="1" value="${P.loop?.[0] ?? 1}" style="width:60px"><span class="muted">a</span><input type="number" id="pL2" min="1" value="${P.loop?.[1] ?? (pz ? Math.min(4, pz.compases.length) : 4)}" style="width:60px">
       <button class="btn sm ${P.loop ? "primary" : ""}" id="pLoop">${ic("repetir", 16)}${P.loop ? "Repitiendo" : "Repetir"}</button></div>
@@ -663,7 +665,7 @@ function enlazarReproductor() {
   $("#pAdel").onclick = () => paso(1);
   $("#pVel").oninput = e => { const was = P.tocando; if (was) pPausa(); P.vel = +e.target.value / 100; $("#pVelV").textContent = `${e.target.value}%`; if (was) pPlay(); };
   document.querySelectorAll("[data-esc]").forEach(b => b.onclick = () => { P.escuchar = b.dataset.esc; document.querySelectorAll("[data-esc]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
-  document.querySelectorAll("[data-vista]").forEach(b => b.onclick = () => { P.vista = b.dataset.vista; document.querySelectorAll("[data-vista]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
+  document.querySelectorAll("#pInstSel [data-pvista]").forEach(b => b.onclick = () => { P.vista = b.dataset.pvista; document.querySelectorAll("#pInstSel [data-pvista]").forEach(x => x.classList.toggle("on", x === b)); P.ultimoSonando = "x"; dibujarTodo(); });
   document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => { if (b.dataset.panel === "pdf") { pPausa(); P.panel = "pdf"; render(); return; } P.panel = b.dataset.panel; document.querySelectorAll("[data-panel]").forEach(x => x.classList.toggle("on", x === b)); $("#pScore").style.display = P.panel === "partitura" ? "" : "none"; $("#pRoll").style.display = P.panel === "roll" ? "" : "none"; $("#pCascBox").style.display = P.panel === "cascada" ? "" : "none"; if (P.panel === "cascada") iniciarCascada(); dibujarTodo(); });
   $("#pCascFull").onclick = pantallaCompletaCascada;
   if (P.panel === "cascada") iniciarCascada();

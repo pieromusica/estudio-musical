@@ -240,9 +240,9 @@ function svgPianoAc(notas, raiz, grDe, desde = 48, hasta = 83, interactivo = fal
 }
 
 // ---------------- Sonido ----------------
-function tocarMidis(midis, gap = 0.035, dur = 1.8) {
+function tocarMidis(midis, gap = 0.035, dur = 1.8, timbre = "piano") {
   const bus = Sonido.nuevoBus(); const t0 = Sonido.ac().currentTime + 0.04;
-  midis.forEach((m, k) => Sonido.nota(m, t0 + k * gap, dur, 0.3, bus.out));
+  midis.forEach((m, k) => Sonido.nota(m, t0 + k * gap, dur, 0.3, bus.out, timbre));
 }
 
 // ---------------- Vista ----------------
@@ -322,9 +322,9 @@ function acBuscar(c) {
     <div class="mastil-box">${svgMastil(raiz, grDe, AFIN.bajo, 12)}</div>
     <p class="small muted">Las notas del acorde en el bajo. Para una línea simple: fundamental en el primer tiempo y después 5ª, 8ª o la 3ª para conectar con el acorde siguiente.</p>
     <div class="row" style="margin-top:12px"><button class="btn primary" id="acBArp">${ic("play", 16)}Escuchar el arpegio</button><button class="btn" id="acBLinea">${ic("ritmo", 16)}Línea 1 – 5 – 8 – 5</button></div>`;
-    $("#acBArp").onclick = () => tocarMidis([...arp, raizGrave + 12], 0.32, 0.5);
+    $("#acBArp").onclick = () => tocarMidis([...arp, raizGrave + 12], 0.32, 0.5, "bajo");
     const quinta = grDe.has((raiz + 7) % 12) ? 7 : grDe.has((raiz + 6) % 12) ? 6 : 8;
-    $("#acBLinea").onclick = () => tocarMidis([0, quinta, 12, quinta, 0, quinta, 12, quinta].map(i => raizGrave + i), 0.36, 0.34);
+    $("#acBLinea").onclick = () => tocarMidis([0, quinta, 12, quinta, 0, quinta, 12, quinta].map(i => raizGrave + i), 0.36, 0.34, "bajo");
   }
 
   // eventos
@@ -336,10 +336,10 @@ function acBuscar(c) {
   $("#acAnt") && ($("#acAnt").onclick = () => { AC.idx--; render(); acSonarActual(); });
   $("#acSig") && ($("#acSig").onclick = () => { AC.idx++; render(); acSonarActual(); });
   $("#acInv") && ($("#acInv").onchange = ev => { AC.inversiones = ev.target.checked; render(); });
-  $("#acRasg") && ($("#acRasg").onclick = () => tocarMidis(vz.midis, 0.03, 2));
+  $("#acRasg") && ($("#acRasg").onclick = () => tocarMidis(vz.midis, 0.03, 2, "guitarra"));
   $("#acDig") && ($("#acDig").onclick = () => rvEditarDigitacion({ raiz, tipo, bajo, nombre, v: vz, listo: () => { AC.cache = null; AC.idx = 0; render(); } }));
   $("#acAviso") && ($("#acAviso").onclick = () => rpAvisar({ tipo: "acorde", donde: `${nombre} (posición ${AC.idx + 1}: ${vz.fr.map(f => f < 0 ? "x" : f).join(" ")})`, ref: { acorde: nombre, raiz, tipoAc: tipo, bajo, fr: vz.fr, propia: !!vz.propia } }));
-  $("#acArp") && ($("#acArp").onclick = () => tocarMidis([...vz.midis, ...vz.midis.slice(0, -1).reverse()], 0.19, 1.2));
+  $("#acArp") && ($("#acArp").onclick = () => tocarMidis([...vz.midis, ...vz.midis.slice(0, -1).reverse()], 0.19, 1.2, "guitarra"));
   const inp = $("#acTxt");
   inp.onkeydown = ev => {
     if (ev.key !== "Enter") return;
@@ -350,7 +350,7 @@ function acBuscar(c) {
 }
 function acSonarActual() {
   if (AC.inst !== "guitarra") return;
-  const v = AC.cache?.vs?.[AC.idx]; if (v) tocarMidis(v.midis, 0.03, 1.6);
+  const v = AC.cache?.vs?.[AC.idx]; if (v) tocarMidis(v.midis, 0.03, 1.6, "guitarra");
 }
 
 // ---------------- ¿Qué acorde es? ----------------
@@ -379,12 +379,12 @@ function acNombrar(c) {
   enlazarPills(c, AC, () => render());
   $("#acLimpiar").onclick = () => { AC.rev = [null, null, null, null, null, null]; AC.revPiano.clear(); render(); };
   $("#acVer") && ($("#acVer").onclick = () => { AC.modo = "buscar"; AC.raiz = res.raiz; AC.tipo = res.tipo; AC.bajo = res.bajo !== res.raiz ? res.bajo : null; render(); });
-  $("#acRevPlay") && ($("#acRevPlay").onclick = () => tocarMidis(midis, guit ? 0.03 : 0.006, 1.8));
+  $("#acRevPlay") && ($("#acRevPlay").onclick = () => tocarMidis(midis, guit ? 0.03 : 0.006, 1.8, guit ? "guitarra" : "piano"));
   ri.querySelectorAll("[data-c]").forEach(el => el.onclick = () => {
     const i = +el.dataset.c, f = +el.dataset.f; const act = AC.rev[i];
     if (f === -2) AC.rev[i] = act === 0 ? -1 : act === -1 ? null : 0; // al aire → apagada → nada
     else AC.rev[i] = act === f ? null : f;
-    if (AC.rev[i] !== null && AC.rev[i] >= 0) Sonido.nota(AFIN.guitarra[i] + AC.rev[i], Sonido.ac().currentTime + 0.01, 1.2, 0.3);
+    if (AC.rev[i] !== null && AC.rev[i] >= 0) Sonido.nota(AFIN.guitarra[i] + AC.rev[i], Sonido.ac().currentTime + 0.01, 1.2, 0.3, null, "guitarra");
     render();
   });
   ri.querySelectorAll("[data-k]").forEach(el => el.onclick = () => { const m = +el.dataset.k; AC.revPiano.has(m) ? AC.revPiano.delete(m) : (AC.revPiano.add(m), Sonido.nota(m, Sonido.ac().currentTime + 0.01, 1, 0.3)); render(); });

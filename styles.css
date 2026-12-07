@@ -1117,3 +1117,35 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
 @media(max-width:600px){ .top-avisos{padding:0 9px 0 7px} .dig-grid{grid-template-columns:44px repeat(6,minmax(0,1fr))} .rv-tema{flex-direction:column} }
 @media(max-width:999px){ .rv-orig{order:-1} .rv-orig-pag{max-height:62vh} }
 @media(max-width:600px){ .rv-orig-h{padding:6px 4px 6px 12px;gap:0} .rv-orig-h b{font-size:15px;white-space:nowrap} .rv-orig-h .btn.sm{padding-left:7px;padding-right:7px} .rv-num{min-width:50px} }
+
+/* Tablaturas (7 dic 2026): trastes tocables que se iluminan, compases suaves, acordes alineados arriba */
+.cn-tab-pre{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.cn-tab-acs{color:var(--accent);font-weight:600}
+.cn-tab-cu{color:var(--muted);font-weight:600}
+.cn-tb{font-style:normal;color:var(--line2)}
+.cn-tn{color:var(--text);font-weight:600;cursor:pointer;border-radius:3px;transition:background .15s,color .15s}
+.cn-tn:hover{background:var(--accent-soft);color:var(--accent)}
+.cn-tn.on{background:var(--accent);color:#fff}
+/* Selector de acordes: barra fina y cálida en vez de la gris del sistema */
+.cn-acordes{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.cn-acordes::-webkit-scrollbar,.cn-tab-pre::-webkit-scrollbar{height:6px}
+.cn-acordes::-webkit-scrollbar-thumb,.cn-tab-pre::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px}
+.cn-acordes::-webkit-scrollbar-button{display:none}
+.cn-mini-piano{display:block;margin:2px 0 4px}
+.cn-chip.sonando-chip{border-color:var(--accent)}
+.rf-esc-i.rf-sp-ok .rf-play{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* Traducción al lado (7 dic 2026): original a la izquierda, español a la derecha; en celu, debajo de cada renglón */
+.cn-hoja.con-trad{display:grid;grid-template-columns:max-content minmax(200px,1fr);column-gap:28px;align-items:end}
+.cn-hoja.con-trad>.cn-tab,.cn-hoja.con-trad>.cn-sec{grid-column:1/-1;min-width:0}
+.cn-t{font-family:var(--sans);font-style:italic;color:var(--muted);font-size:calc(var(--cn-tam,15px) * .93);line-height:1.4;min-height:1.4em;padding-left:16px;border-left:1px solid var(--line);white-space:normal}
+.tr-panel{margin:0 0 16px}
+.tr-ops{gap:10px;flex-wrap:wrap;align-items:center}
+.tr-panel textarea{width:100%;font-family:var(--sans);font-size:14px;line-height:1.5}
+.tr-barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:0 0 14px;border-radius:var(--r);background:var(--soft);color:var(--muted)}
+.tr-barra .ic{color:var(--gold)}
+@media(max-width:700px){
+  .cn-hoja.con-trad{grid-template-columns:minmax(0,1fr)}
+  .cn-hoja.con-trad>.cn-t{border-left:0;padding-left:0;margin:-1px 0 6px;color:#8a6d3b}
+  .cn-hoja.con-trad>.cn-t:empty{display:none}
+}
