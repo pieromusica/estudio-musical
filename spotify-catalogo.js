@@ -4,7 +4,7 @@
 //  con el oEmbed público de Spotify (título de la pista). Sin letras ni partituras.
 //  Fila: [título, artista o autores, id de pista de Spotify ("" = sin encontrar), grupo, intérprete de la versión si es otro]
 // =====================================================================
-// 742 canciones, 469 con link.
+// 745 canciones, 469 con link.
 const SP_CATALOGO = [
   ["Smells Like Teen Spirit", "Nirvana", "56Cub3qT0VhFQd2Wiblv2w", "Pop y rock"],
   ["Yesterday", "The Beatles", "3BQHpFgAp4l80e1XslIjNI", "Pop y rock"],
@@ -750,4 +750,8 @@ const SP_CATALOGO = [
   ["La López Pereyra", "Artidorio Cresseri", "", "Folklore"],
   ["Maíz de Viracocha", "Gustavo Leguizamón", "", "Folklore"],
   ["Vidala de la copla", "Chango Rodríguez", "", "Folklore"],
+  // Sumadas el 7 dic 2026 al leer el Real Beatles Songbook; sin link todavía.
+  ["Oh! You", "The Beatles", "", "The Beatles"],
+  ["Power To The People", "John Lennon", "", "The Beatles"],
+  ["Give Peace A Chance", "Plastic Ono Band", "", "The Beatles"],
 ];
