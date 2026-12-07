@@ -20,9 +20,12 @@ const BIB_DATOS = [
   { m: /apuntes de catedra/, libro: "unc" },
   { m: /lenguaje del tango/, libro: "tango", inst: "guitarra" },
   { m: /folclore para armar/, libro: "folclore" },
+  { m: /guitarra en el folklore/, libro: "tortosa", inst: "guitarra" },
+  { m: /acompanamiento de tango/, libro: "zloto", inst: "guitarra" },
+  { m: /harmony for guitar/, libro: "bosman", inst: "guitarra" },
+  { m: /introduction to jazz guitar soloing/, libro: "jazzsolo", inst: "guitarra" },
 
   // ---------- Teoría y armonía ----------
-  { m: /harmony for guitar/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Harmony for Guitar", a: "Lance Bosman", s: "Armonía pensada en el diapasón: acordes, inversiones y conducción de voces." },
   { m: /chord finder/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Incredible Chord Finder", a: "Hal Leonard", s: "Diccionario de acordes con varias posiciones para cada uno." },
   { m: /joe pass.*chord/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Guitar Chords", a: "Joe Pass", s: "Acordes de jazz en distintas posiciones y cómo enlazarlos." },
   { m: /dominio de los acordes/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Dominio de los acordes para guitarra jazz", a: "Joseph Alexander", s: "Voicings de jazz, de los básicos a extensiones y sustituciones." },
@@ -36,10 +39,8 @@ const BIB_DATOS = [
   { m: /musica popular argentina/, tipo: "libro", g: "Historia y estilos", t: "La música popular argentina: canciones y danzas criollas", a: "Carlos Vega", s: "Origen, forma y rasgos musicales de las danzas y canciones criollas." },
 
   // ---------- Folklore y tango ----------
-  { m: /guitarra en el folklore/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "La guitarra en el folklore argentino", a: "Héctor Tortosa", s: "Rasguidos, bordoneos y acompañamientos de las danzas en la guitarra." },
   { m: /polirritmia/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "Polirritmia en la guitarra folklórica", a: "Néstor Gómez", s: "Los ritmos superpuestos del folklore (6/8 contra 3/4) explicados desde cero." },
   { m: /ritmos folcloricos/, tipo: "libro", g: "Folklore y tango", t: "Ritmos folclóricos argentinos", a: "Burucúa y Peña", s: "Patrones rítmicos de las principales danzas para tocar y reconocer." },
-  { m: /acompanamiento de tango/, tipo: "libro", g: "Folklore y tango", inst: "guitarra", t: "Acompañamiento de tango en la guitarra", a: "Matías Zloto", s: "Patrones de acompañamiento, bajos y variantes para tocar tango." },
 
   // ---------- Métodos ----------
   { m: /sagreras/, tipo: "libro", g: "Métodos", inst: "guitarra", a: "Julio Sagreras", s: "Método clásico en seis libros, de las primeras posiciones a piezas de concierto." },
@@ -57,7 +58,6 @@ const BIB_DATOS = [
   { m: /mel bay s complete jazz/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Complete Jazz Guitar Method", a: "Mel Bay", s: "Método de jazz: acordes, escalas, lectura y solos." },
   { m: /complete jazz guitar method/, tipo: "libro", g: "Métodos", inst: "guitarra", a: "Mel Bay", s: "Método de jazz: acordes, escalas, lectura y solos." },
   { m: /introduction to jazz blues guitar/, tipo: "libro", g: "Métodos", inst: "guitarra", s: "El blues de jazz en la guitarra: acordes, arpegios y frases." },
-  { m: /introduction to jazz guitar soloing/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Introduction to Jazz Guitar Soloing", a: "Joseph Alexander", s: "Primeros pasos para improvisar jazz con arpegios y notas guía." },
   { m: /guitarra funk/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Dominio de la guitarra funk", a: "Joseph Alexander", s: "Rasguido de semicorcheas, apagados, acordes y riffs de funk." },
   { m: /101 rock licks/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "101 Rock Licks You Must Know", a: "Wolf Marshall", s: "Frases de rock de grandes guitarristas, explicadas una por una." },
   { m: /jazz blues guitar licks/, tipo: "libro", g: "Métodos", inst: "guitarra", t: "Jazz Blues Guitar Licks and Solos", s: "Frases y solos de blues con sabor a jazz para estudiar e imitar." },
