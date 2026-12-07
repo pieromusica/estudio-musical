@@ -194,12 +194,16 @@ function spRepertorioHTML() {
   const q = spNorm(SPR.q);
   const res = SP_CATALOGO.filter(x => (!SPR.fuente || x[3] === SPR.fuente) && (!q || spNorm(x[0] + " " + x[1]).includes(q)));
   const con = SP_CATALOGO.filter(x => x[2]).length;
+  const nCif = CIF.mapa ? SP_CATALOGO.filter(cifDe).length : 0;
   return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}De tus cancioneros <span class="n">${SP_CATALOGO.length}</span></div>
   ${SPR.abierto ? `<p class="small muted" style="margin:-4px 0 12px">Canciones de los cancioneros de tu carpeta. ${con} ya tienen su link de Spotify y suenan directo; las demás se buscan solas cuando las agregás.</p>
+  <div class="sp-cif">${CIF.mapa ? `${ic("canciones", 16)}<span><b>${nCif} con los acordes de tus cancioneros.</b> Tocá Abrir y la canción entra a tu lista con su cifrado.</span><button class="btn sm ghost" id="cifRecargar">Actualizar</button>`
+    : `${ic("canciones", 16)}<span>Los acordes de tus cancioneros en PDF están en el archivo <b>${esc(CIF.nombre)}</b> de tu carpeta MUSICA. Cargalo una vez en este dispositivo.</span><button class="btn sm primary" id="cifCargar">Cargar acordes</button>`}
+    <input type="file" id="cifArchivo" accept=".json,application/json" hidden></div>
   <div class="sp-rep-filtros"><div class="ac-txt rf-buscar"><span class="muted">${ic("buscar", 16)}</span><input id="spRepQ" placeholder="Buscar canción o artista" value="${esc(SPR.q)}" autocomplete="off"></div>
     <div class="pills" id="spRepF"><button data-f="" class="${!SPR.fuente ? "on" : ""}">Todos</button>${fuentes.map(f => `<button data-f="${esc(f)}" class="${SPR.fuente === f ? "on" : ""}">${esc(f)}</button>`).join("")}</div></div>
   <div class="list sp-rep" id="spRepLista">${res.slice(0, 60).map((x, i) => `<div class="lrow sp-rep-fila"><span class="grow"><b>${esc(x[0])}</b><small class="muted">${esc([x[1], x[4] && "versión de " + x[4]].filter(Boolean).join(" · ") || x[3])}</small></span>
-      <span class="sp-rep-acc">${x[2] ? `<button class="btn sm" data-rep-play="${SP_CATALOGO.indexOf(x)}">${ic("play", 14)}Escuchar</button>` : ""}<button class="btn sm ghost" data-rep-add="${SP_CATALOGO.indexOf(x)}">${ic("mas", 14)}Agregar</button></span></div>`).join("")
+      <span class="sp-rep-acc">${x[2] ? `<button class="btn sm" data-rep-play="${SP_CATALOGO.indexOf(x)}">${ic("play", 14)}Escuchar</button>` : ""}${cifDe(x) ? `<button class="btn sm primary" data-rep-add="${SP_CATALOGO.indexOf(x)}">${ic("canciones", 14)}Abrir</button>` : `<button class="btn sm ghost" data-rep-add="${SP_CATALOGO.indexOf(x)}">${ic("mas", 14)}Agregar</button>`}</span></div>`).join("")
     || `<div class="muted small" style="padding:12px 4px">No hay canciones con ese nombre.</div>`}
     ${res.length > 60 ? `<div class="muted small" style="padding:12px 4px">Y ${res.length - 60} más: escribí para filtrar.</div>` : ""}</div>` : ""}`;
 }
@@ -211,5 +215,38 @@ function spRepertorioEnlazar(agregar) {
   const q = $("#spRepQ"); q.oninput = () => { SPR.q = q.value; const pos = q.selectionStart; render(); const q2 = $("#spRepQ"); q2.focus(); q2.setSelectionRange(pos, pos); };
   document.querySelectorAll("#spRepF [data-f]").forEach(b => b.onclick = () => { SPR.fuente = b.dataset.f; render(); });
   document.querySelectorAll("[data-rep-play]").forEach(b => b.onclick = () => { const x = SP_CATALOGO[+b.dataset.repPlay]; spReproducir({ titulo: x[0], artista: x[4] || x[1], spotify: x[2] }); });
-  document.querySelectorAll("[data-rep-add]").forEach(b => b.onclick = () => { const x = SP_CATALOGO[+b.dataset.repAdd]; agregar({ titulo: x[0], artista: x[1] || x[4] || "", spotify: x[2] || "", fuente: x[3] }); });
+  document.querySelectorAll("[data-rep-add]").forEach(b => b.onclick = () => { const x = SP_CATALOGO[+b.dataset.repAdd]; const cf = cifDe(x); agregar({ titulo: x[0], artista: x[1] || x[4] || "", spotify: x[2] || "", fuente: x[3], ...(cf ? { texto: cf.texto, libro: cf.libro, pag: cf.pag } : {}) }); });
+  if (!CIF.mapa && !CIF.leido) { CIF.leido = true; cifCargar().then(() => { if (CIF.mapa) render(); }); }
+  const arch = $("#cifArchivo");
+  arch.onchange = async () => { const f = arch.files[0]; if (!f) return; try { toast(`Listo: ${await cifImportar(f)} cifrados cargados en este dispositivo`); render(); } catch (e) { toast(e.message || "No pude leer ese archivo"); } };
+  const cargar = async () => {
+    const f = await cifDesdeCarpeta();
+    if (!f) { arch.click(); return; }
+    try { toast(`Listo: ${await cifImportar(f)} cifrados cargados desde tu carpeta`); render(); } catch (e) { toast(e.message || "No pude leer el archivo"); }
+  };
+  $("#cifCargar") && ($("#cifCargar").onclick = cargar);
+  $("#cifRecargar") && ($("#cifRecargar").onclick = cargar);
+}
+
+// ---------------- Acordes de tus cancioneros ----------------
+// Los cifrados salen de los PDF de tu carpeta: viven en un archivo tuyo ("Cifrados de tus cancioneros.json")
+// y en este dispositivo (IndexedDB). Nunca van al repositorio ni a la nube; a tu cuenta sólo pasa la canción que abrís.
+const CIF = { mapa: null, leido: false, nombre: "Cifrados de tus cancioneros.json" };
+const cifClave = (t, g) => spNorm(t) + "|" + g;
+function cifIndexar(d) { CIF.mapa = new Map(d.canciones.map(c => [cifClave(c.t, c.g), c])); }
+function cifDe(x) { return CIF.mapa?.get(cifClave(x[0], x[3])) || null; }
+async function cifCargar() { try { const d = await PDFS.get("_cifrados"); if (d?.canciones) cifIndexar(d); } catch (e) {} }
+async function cifImportar(file) {
+  let d; try { d = JSON.parse(await file.text()); } catch (e) { throw new Error("Ese archivo no es el de los cifrados"); }
+  if (!Array.isArray(d?.canciones) || !d.canciones.every(c => c && typeof c.t === "string" && typeof c.texto === "string")) throw new Error("Ese archivo no tiene cifrados");
+  await PDFS.put("_cifrados", d); cifIndexar(d); return d.canciones.length;
+}
+async function cifDesdeCarpeta() {
+  if (typeof bibCargar !== "function" || !window.showDirectoryPicker) return null;
+  await bibCargar(); if (!BIB.raiz) return null;
+  try { if (!(await bibPermiso())) return null; } catch (e) { return null; }
+  for (const ruta of [[], ["MUSICA"]]) {
+    try { let d = BIB.raiz; for (const p of ruta) d = await d.getDirectoryHandle(p); return await (await d.getFileHandle(CIF.nombre)).getFile(); } catch (e) {}
+  }
+  return null;
 }

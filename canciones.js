@@ -401,11 +401,16 @@ function vistaCanciones(v) {
   ${lista.length ? `<div class="cn-lista">${lista.map(c => {
     const L = leerCancion(c.texto); const t = detectarTono(L.acordes);
     const semis = c.trans || 0; const tt = t ? { ...t, pc: (t.pc + semis + 12) % 12 } : null;
-    return `<button class="cn-fila" data-cn="${c.id}"><span class="cn-fila-ic">${ic("nota", 18)}</span><span class="grow"><b>${esc(c.titulo || "Sin título")}</b><small>${esc(c.artista || "")}${c.artista ? " · " : ""}${new Set(L.acordes.map(a => a.txt)).size} acordes${L.tabs.length ? ` · ${L.tabs.length} tablatura${L.tabs.length > 1 ? "s" : ""}` : ""}${c.fuente?.tipo === "busqueda" ? " · de internet" : ""}</small></span><span class="cn-fila-t">${tt ? esc(nombreTono(tt)) : ""}</span>${ic("siguiente", 16)}</button>`;
+    return `<button class="cn-fila" data-cn="${c.id}"><span class="cn-fila-ic">${ic("nota", 18)}</span><span class="grow"><b>${esc(c.titulo || "Sin título")}</b><small>${esc(c.artista || "")}${c.artista ? " · " : ""}${new Set(L.acordes.map(a => a.txt)).size} acordes${L.tabs.length ? ` · ${L.tabs.length} tablatura${L.tabs.length > 1 ? "s" : ""}` : ""}${c.fuente?.tipo === "busqueda" ? " · de internet" : c.fuente?.tipo === "cancionero" ? " · de tu cancionero" : ""}</small></span><span class="cn-fila-t">${tt ? esc(nombreTono(tt)) : ""}</span>${ic("siguiente", 16)}</button>`;
   }).join("")}</div>`
       : `<div class="empty">${ic("nota", 26)}<b>Todavía no hay canciones</b><span>Copiá el cifrado completo de una página de acordes, con tablaturas si tiene, y pegalo acá.</span></div>`}
   ${typeof spRepertorioHTML === "function" ? spRepertorioHTML() : ""}`;
   if (typeof spRepertorioEnlazar === "function") spRepertorioEnlazar(x => {
+    if (x.texto) { // con el cifrado de tu cancionero: entra directo a tu lista
+      let c = cnLista().find(o => o.fuente?.tipo === "cancionero" && o.titulo === x.titulo && o.fuente.libro === x.libro);
+      if (!c) { const ahora = new Date().toISOString(); c = { id: uid(), titulo: x.titulo, artista: x.artista, texto: x.texto, trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "cancionero", libro: x.libro, pag: x.pag }, ...(x.spotify ? { spotify: x.spotify } : {}) }; cnLista().push(c); guardar(); }
+      CN.id = c.id; CN.vista = "ver"; CN.scroll = 0; render(); window.scrollTo(0, 0); return;
+    }
     if (typeof iaLista === "function" && iaLista()) { AS.busq.q = [x.titulo, x.artista].filter(Boolean).join(", "); AS.busq.res = null; AS.busq.error = null; CN.vista = "buscar"; }
     else { CN.borrador = { titulo: x.titulo, artista: x.artista, texto: "", spotify: x.spotify }; CN.id = null; CN.vista = "nueva"; }
     render(); window.scrollTo(0, 0);
@@ -513,7 +518,7 @@ function cnVer(v) {
   v.innerHTML = `
   <button class="btn ghost sm" id="cnVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}Canciones</button>
   <div class="cn-cab">
-    <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : ""}</p></div>
+    <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : c.fuente?.tipo === "cancionero" ? `${c.artista ? " · " : ""}${esc(c.fuente.libro || "tu cancionero")}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""}` : ""}</p></div>
     <button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>
   </div>
 

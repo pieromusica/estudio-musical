@@ -804,6 +804,9 @@ div.mp-det-k{margin-left:0}
 .sp-rep-fila b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-rep-fila small{font-size:12px}
 .sp-rep-acc{display:flex;gap:6px}
+.sp-cif{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:13px}
+.sp-cif>svg{flex:none;color:var(--accent)}
+.sp-cif span{flex:1;min-width:0}
 
 /* ---------- Tu biblioteca (Libros y Partituras) ---------- */
 .bib-cab{gap:8px;margin-top:36px;align-items:center}
