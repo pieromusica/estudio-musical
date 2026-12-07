@@ -7,7 +7,7 @@
 // =====================================================================
 const BIB = { lista: null, raiz: null, memoria: null, nombre: "", escaneando: false, q: { libro: "", partitura: "" }, inst: { libro: "", partitura: "" }, cerrados: new Set(), virtuales: {} };
 const BIB_EXT = ["pdf", "mid", "midi", "musicxml", "mxl"];
-const BIB_SALTEAR = /^(\.|\$|node_modules$|app estudio musical$|lib$|ejemplos$|_inventario$)/i;
+const BIB_SALTEAR = /^(\.|\$|node_modules$|app estudio musical$|lib$|ejemplos$|_inventario$|_para borrar)/i;
 const BIB_INST = { piano: "Piano", guitarra: "Guitarra", bajo: "Bajo", produccion: "Producción", general: "General" };
 const bibNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/_+|(?<=[a-z])-(?=[a-z])/g, " ");
 const bibPuede = () => !!window.showDirectoryPicker || ("webkitdirectory" in document.createElement("input") && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
@@ -96,6 +96,10 @@ function bibInfo(it) {
   return { ...it, id: "bib:" + bibHash(it.ruta), titulo: kb.t || titulo, autor: kb.a ?? autor, tipo, grupo, inst, sobre: kb.s || "", libro: libro?.id || null };
 }
 function bibAdivinar(r, n) {
+  // Orden propuesto de la carpeta: "1 Libros/<tema>/..." y "2 Partituras/<tipo>/..." mandan sobre las palabras sueltas de la ruta
+  const lib = r.match(/(?:^|\/)1 libros\/(?:([^/]+)\/)?/);
+  if (lib) { const s = lib[1] || ""; return ["libro", /teoria|armonia/.test(s) ? "Teoría y armonía" : /composic|creativ/.test(s) ? "Composición y creatividad" : /metodo/.test(s) ? "Métodos" : /tecnica|ejercicio/.test(s) ? "Técnica y ejercicios" : /oido|lectura|ritmo/.test(s) ? "Oído, lectura y ritmo" : /folklore|folclore|tango/.test(s) ? "Folklore y tango" : /historia|estilo/.test(s) ? "Historia y estilos" : "Otros"]; }
+  if (/(?:^|\/)2 partituras\//.test(r)) return ["partitura", /alumno/.test(r) ? "Repertorio didáctico" : /cancionero/.test(r) ? "Cancioneros" : /real ?book|songbook|jazz/.test(r + " " + n) ? "Real Books y jazz" : /camara|\bduos?\b|\btrios?\b|cuarteto/.test(r) ? "Música de cámara" : /tango|folklore|folclore/.test(r) ? "Tango y folklore" : "Obras y estudios"];
   if (/alumno/.test(r)) return ["partitura", "Repertorio didáctico"];
   if (/real ?book|songbook/.test(n)) return ["partitura", "Real Books y jazz"];
   if (/cancionero/.test(r)) return ["partitura", "Cancioneros"];
