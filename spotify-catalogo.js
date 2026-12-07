@@ -4,7 +4,7 @@
 //  con el oEmbed público de Spotify (título de la pista). Sin letras ni partituras.
 //  Fila: [título, artista o autores, id de pista de Spotify ("" = sin encontrar), grupo, intérprete de la versión si es otro]
 // =====================================================================
-// 730 canciones, 469 con link.
+// 742 canciones, 469 con link.
 const SP_CATALOGO = [
   ["Smells Like Teen Spirit", "Nirvana", "56Cub3qT0VhFQd2Wiblv2w", "Pop y rock"],
   ["Yesterday", "The Beatles", "3BQHpFgAp4l80e1XslIjNI", "Pop y rock"],
@@ -737,4 +737,17 @@ const SP_CATALOGO = [
   ["Sopa le dieron.", "", "", "Católicas"],
   ["Vamos pastores", "", "", "Católicas"],
   ["Ven y nace", "", "", "Católicas"],
+  // Sumadas el 7 dic 2026 al leer las partituras del Folkloreishon; sin link todavía.
+  ["A mi vieja", "Daniel Maza", "", "Folklore"],
+  ["Canción del jangadero", "Eduardo Falú", "", "Folklore"],
+  ["Chacarera coplera", "", "", "Folklore"],
+  ["Chaya de la albahaca", "Gustavo Leguizamón", "", "Folklore"],
+  ["Chayita del vidalero", "Ramón Navarro", "", "Folklore"],
+  ["Costa azul", "Rudi y Nini Flores", "", "Folklore"],
+  ["Duerme negrito", "Recop: Atahualpa Yupanqui", "", "Folklore"],
+  ["El pardo Alejo", "Anibal Sampayo", "", "Folklore"],
+  ["El violín de Becho", "Alfredo Zitarrosa", "", "Folklore"],
+  ["La López Pereyra", "Artidorio Cresseri", "", "Folklore"],
+  ["Maíz de Viracocha", "Gustavo Leguizamón", "", "Folklore"],
+  ["Vidala de la copla", "Chango Rodríguez", "", "Folklore"],
 ];
