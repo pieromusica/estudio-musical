@@ -17,9 +17,9 @@ const BIB_DATOS = [
   { m: /eduardo fernandez|tecnica.*mecanismo.*aprendizaje/, libro: "ef" },
   { m: /figuras.*retorica|02marin/, libro: "marin" },
   { m: /complete guide to blues guitar/, libro: "blues", inst: "guitarra" },
+  { m: /apuntes de catedra/, libro: "unc" },
 
   // ---------- Teoría y armonía ----------
-  { m: /apuntes de catedra/, tipo: "libro", g: "Teoría y armonía", t: "Apuntes de cátedra: curso de nivelación", a: "Facultad de Artes, UNC", s: "Apunte de ingreso a la carrera de música: lectura, ritmo, intervalos, escalas y acordes." },
   { m: /harmony for guitar/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Harmony for Guitar", a: "Lance Bosman", s: "Armonía pensada en el diapasón: acordes, inversiones y conducción de voces." },
   { m: /chord finder/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Incredible Chord Finder", a: "Hal Leonard", s: "Diccionario de acordes con varias posiciones para cada uno." },
   { m: /joe pass.*chord/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Guitar Chords", a: "Joe Pass", s: "Acordes de jazz en distintas posiciones y cómo enlazarlos." },
