@@ -279,6 +279,7 @@ function mpEnlazarPanel(dibujar) {
   };
   $("#mpComp") && ($("#mpComp").onclick = () => {
     const libros = [...new Set(f.h.caps.map(id => cpCap(id)?.l.id).filter(Boolean))];
-    abrirComponer(`Una idea corta que use ${f.h.t.toLowerCase()} (${f.r.t.toLowerCase()}) como recurso principal, para entender cómo se aplica.`, libros);
+    const FOCO = { secundarias: "secundarias", prestamo: "prestamo", disminuidos: "napolitana", cromaticos: "dim7", extensiones: "septimas", pivote: "modulacion", directa: "modulacion", secuencia: "secuencia", modos: "modos", sesquialtera: "sesquialtera", aditivo: "aditivo", inversiones: "inversiones", cadencias: "rota", cuartas: "cuartas", motivo: "motivo", cardinales: "cardinales", extranas: "apoyatura", frase: "frase", dimensiones: "dimensiones", funciones: "funciones", escalas: "menor" };
+    abrirComponer(f.h.t, libros, FOCO[f.h.id] || null);
   });
 }

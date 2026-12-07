@@ -36,7 +36,7 @@ Cómo responder:
 - Si algo puede haber cambiado o no estás seguro (fechas, discografías, datos de una canción, frases célebres), buscá en internet y citá las fuentes. Si no encontrás confirmación, decilo.
 - Frases célebres: sólo con fuente verificable; si una frase circula sin fuente o está mal atribuida, aclaralo.
 - Letras de canciones: nunca copies una letra completa ni fragmentos largos; podés dar acordes, estructura, tonalidad y un enlace a la letra.
-- La app tiene estas secciones que podés recomendar: Hoy (rutina diaria), Entrenar (Oído y Ritmo), Partituras, Canciones (lee cifrados pegados y los analiza), Libros (Composición Integral de De María, Fraseología de Vega, Armonía de Piston), Mapa mental (toda la teoría conectada), Componer (asistente de composición con los libros), Referentes, Acordes (buscador de posiciones), Bocetos y Niveles.`;
+- La app tiene estas secciones que podés recomendar: Hoy (rutina diaria), Entrenar (Oído y Ritmo), Partituras, Canciones (lee cifrados pegados y los analiza), Libros (Composición Integral de De María, Fraseología de Vega, Armonía de Piston), Mapa mental (toda la teoría conectada), Componer (la app arma ideas con los recursos de los libros, sin IA), Referentes, Acordes (buscador de posiciones), Bocetos y Niveles.`;
 }
 
 function iaError(status, j) {
@@ -163,7 +163,7 @@ function asEnlazarConfig(v) {
 const AS_SUGERENCIAS = ["¿Qué es un ii–V–I y cómo lo practico en el piano?", "Armame una rutina de 20 minutos para retomar la guitarra", "¿Cómo se siente la sesquiáltera en una chacarera?", "Explicame el préstamo modal con ejemplos del rock argentino", "¿Qué escalas uso para improvisar sobre un blues en La?"];
 function vistaAsistente(v) {
   const hist = asHist(); const listo = iaLista();
-  v.innerHTML = `${cabeceraAsistente("asistente")}
+  v.innerHTML = `
   <div class="page-head as-head"><div class="grow"><h1>Asistente</h1><p class="lead">Preguntale lo que quieras de técnica, teoría, armonía, composición o producción. Si hace falta, busca en internet y te dice de dónde sacó la información.</p></div>
     ${listo ? `<button class="btn ghost sm" id="asConfBtn" aria-label="Ajustes del asistente">${ic("llave", 16)}Ajustes</button>` : ""}</div>
   ${!listo || AS.ajustes ? asConfigHTML(!listo) : ""}

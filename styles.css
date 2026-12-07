@@ -1044,3 +1044,5 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
 .cover::after{content:"";position:absolute;inset:4px 4px 4px 7px;border:1px solid var(--oro);border-radius:2px;opacity:.7;pointer-events:none}
 /* Ventanas y hoja con filete interior */
 .dlg,.sheet-box{background-image:var(--grano);box-shadow:var(--sombra-flota),inset 0 0 0 1px var(--oro-suave)}
+.cp-foco{display:flex;align-items:center;gap:8px;margin-top:12px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:var(--r);width:fit-content}
+@media(max-width:600px){ .cp-libros{grid-template-columns:1fr 1fr;gap:6px} .cp-libro{padding:8px 10px;gap:8px;font-size:13px;line-height:1.25} .cp-libro small{display:none} .cp-libro .dot{display:none} .cp-libro b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} }

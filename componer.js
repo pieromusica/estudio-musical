@@ -1,15 +1,16 @@
 // =====================================================================
-//  COMPONER: asistente de composición que usa lo que dicen uno, varios o
-//  todos los libros (resúmenes propios de libros-datos.js) y lo que el
-//  usuario ya estudió. Reutiliza iaPedir/mdHTML (asistente.js),
+//  COMPONER: arma ideas con los recursos de uno, varios o todos los libros
+//  y lo que el usuario ya estudió. Por defecto usa el compositor propio
+//  (compositor.js, sin clave ni internet); con clave de Claude se puede
+//  pedir también a la IA. Reutiliza iaPedir/mdHTML (asistente.js),
 //  reproducirEjemplo/leerSecuencia (libros.js) y los bocetos (app.js).
 // =====================================================================
 const CLAVE_COMP = "estudio-musical-componer";
 const claveComp = () => { const c = typeof cuentaActiva === "function" && cuentaActiva(); return c ? `${CLAVE_COMP}:${c.id}` : CLAVE_COMP; };
-const CP = { fuentes: null, soloEstudiado: false, inst: "piano", largo: "16", boceto: "", pedido: "", cargando: false, inicio: 0, error: "", lista: null, actual: 0, conv: null, sonando: null };
+const CP = { caracter: "auto", estilo: "auto", fuentes: null, soloEstudiado: false, inst: "piano", largo: "16", boceto: "", pedido: "", cargando: false, inicio: 0, error: "", lista: null, actual: 0, conv: null, sonando: null };
 const CP_INST = [["piano", "Piano"], ["guitarra", "Guitarra"], ["bajo", "Bajo"], ["banda", "Banda"]];
 const CP_LARGO = [["8", "8 compases"], ["16", "16"], ["32", "32"]];
-const CP_SUGS = ["Una balada nostálgica en menor, que termine con esperanza", "Algo modal y misterioso para piano, con un ostinato", "Una zamba con sesquiáltera y una frase bien de Vega", "Un tema pop con estribillo luminoso usando préstamo modal"];
+const CP_SUGS = ["Una balada nostálgica", "Algo misterioso y modal", "Una zamba con sesquiáltera", "Un pop épico con estribillo grande", "Un blues tranquilo"];
 
 function cpLista() { if (!CP.lista) { try { CP.lista = JSON.parse(localStorage.getItem(claveComp())) || []; } catch { CP.lista = []; } } return CP.lista; }
 function cpGuardar() { try { localStorage.setItem(claveComp(), JSON.stringify(cpLista().slice(0, 15))); } catch { /* sin espacio: queda en memoria */ } }
@@ -76,7 +77,7 @@ function cpPedidoTexto() {
   const b = CP.boceto && db.bocetos.find(x => x.id === CP.boceto);
   return `${CP.pedido.trim() || "Sorprendeme con una idea que aplique lo más interesante de los libros."}
 
-Instrumento: ${CP_INST.find(i => i[0] === CP.inst)[1]}. Largo total aproximado: ${CP.largo} compases.${b ? `
+Instrumento: ${CP_INST.find(i => i[0] === CP.inst)[1]}.${CP.caracter !== "auto" ? ` Carácter: ${CM_CARACTER.find(c => c[0] === CP.caracter)[1]}.` : ""}${CP.estilo !== "auto" ? ` Estilo: ${CM_ESTILO.find(c => c[0] === CP.estilo)[1]}.` : ""} Largo total aproximado: ${CP.largo} compases.${b ? `
 
 Partí de este boceto mío y desarrollalo (respetá lo que tiene de bueno):
 Título: ${b.titulo || "sin título"} · Tonalidad: ${b.tonalidad} · Tempo: ${b.tempo} · Compás: ${b.compas}
@@ -131,18 +132,23 @@ function cpMarcar(clave, dur = 0) {
 }
 
 // ---------------- Vista ----------------
-function cabeceraAsistente(sub) {
-  return `<div class="seg seg-top">${[["asistente", "Preguntar", "chat"], ["componer", "Componer", "bocetos"]].map(([k, t, i]) => `<button data-asub="${k}" class="${k === sub ? "on" : ""}">${ic(i, 16)}${t}</button>`).join("")}</div>`;
+// Compositor propio: mismo formato que la IA, guardado en la misma lista
+function cpLocal(semilla) {
+  const ctx = cpContexto();
+  if (!ctx.n) { CP.error = CP.soloEstudiado ? "Todavía no marcaste capítulos como estudiados en esos libros. Destildá “Sólo lo que ya estudié” o elegí otro libro." : "Elegí al menos un libro."; render(); return; }
+  const op = { libros: cpFuentes().slice(), soloEstudiado: CP.soloEstudiado, caracter: CP.caracter, estilo: CP.estilo, inst: CP.inst, largo: CP.largo, texto: CP.pedido, foco: CP.foco, semilla: semilla || (Date.now() ^ Math.floor(Math.random() * 1e9)) };
+  const b = CP.boceto && db.bocetos.find(x => x.id === CP.boceto); if (b) op.boceto = { tonalidad: b.tonalidad, acordes: b.acordes };
+  const comp = { ...componerLocal(op), id: uid(), fecha: new Date().toISOString(), pedido: CP.pedido, fuentes: op.libros, soloEstudiado: op.soloEstudiado, inst: op.inst, op };
+  cpLista().unshift(comp); CP.actual = 0; CP.conv = null; CP.error = ""; cpGuardar(); Sonido.callar(); render();
+  $(".cp-res")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-document.addEventListener("click", ev => { const b = ev.target.closest("[data-asub]"); if (b && b.dataset.asub !== tab) irA(b.dataset.asub); });
-function abrirComponer(pedido = "", fuentes = null) { if (pedido) CP.pedido = pedido; if (fuentes) CP.fuentes = fuentes; irA("componer"); }
+function abrirComponer(pedido = "", fuentes = null, foco = null) { if (pedido) CP.pedido = pedido; if (fuentes) CP.fuentes = fuentes; CP.foco = foco; CP.focoNombre = foco ? pedido : ""; irA("componer"); }
 
 function vistaComponer(v) {
   const lista = cpLista(); const comp = lista[CP.actual];
   const ids = cpFuentes();
-  v.innerHTML = `${cabeceraAsistente("componer")}
-  <div class="page-head"><h1>Componer</h1><p class="lead">Contale qué querés escribir. El asistente compone una idea con acordes y melodía usando lo que dicen los libros que elijas, y te muestra de qué capítulo sale cada recurso.</p></div>
-  ${!iaLista() ? `<div class="card"><p style="margin-top:0">Para componer con el asistente hace falta conectar tu clave de Claude (se paga por uso, en tu cuenta de Anthropic).</p><button class="btn primary" id="cpConfig">${ic("llave", 16)}Conectar la clave</button></div>` : `
+  v.innerHTML = `
+  <div class="page-head"><h1>Componer</h1><p class="lead">Elegí los libros, el carácter y el estilo. La app arma una idea con forma, acordes y melodía para escuchar, aplicando los recursos de esos libros, y te dice de qué capítulo sale cada uno. Funciona sin internet y sin clave.</p></div>
   <div class="card cp-form">
     <label>Con qué libros</label>
     <div class="cp-libros">${LIBROS.map(l => { const p = progresoLibro(l); return `<label class="cp-libro ${ids.includes(l.id) ? "on" : ""}"><input type="checkbox" data-cplib="${l.id}" ${ids.includes(l.id) ? "checked" : ""}><span class="dot area-${l.area}"></span><span class="grow"><b>${esc(l.titulo)}</b><small class="muted">${esc(l.autor.split("·")[0].trim())} · ${p.hechos}/${p.total} estudiados</small></span></label>`; }).join("")}</div>
@@ -150,31 +156,37 @@ function vistaComponer(v) {
       <button class="btn ghost sm" id="cpTodos">${ids.length === LIBROS.length ? "Ninguno" : "Todos los libros"}</button>
       <label class="tgl"><input type="checkbox" id="cpEst" ${CP.soloEstudiado ? "checked" : ""}> Sólo lo que ya estudié</label>
     </div>
-    <label for="cpTxt">Qué querés componer</label>
-    <textarea id="cpTxt" rows="3" placeholder="Emoción, estilo, para qué es, qué recurso querés probar…">${esc(CP.pedido)}</textarea>
+    <div class="cp-params">
+      <div><label>Carácter</label>${segHTML("cpcar", [["auto", "Según el texto"], ...CM_CARACTER], CP.caracter)}</div>
+      <div><label>Estilo</label>${segHTML("cpest", [["auto", "Según el texto"], ...CM_ESTILO], CP.estilo)}</div>
+    </div>
+    ${CP.foco ? `<div class="cp-foco small"><span>Recurso principal: <b>${esc(CP.focoNombre)}</b></span><button class="btn ghost sm" id="cpFocoX" aria-label="Quitar recurso principal">${ic("x", 14)}</button></div>` : ""}
+    <label for="cpTxt">Idea o palabras clave (opcional)</label>
+    <textarea id="cpTxt" rows="2" placeholder="Por ejemplo: una zamba nostálgica, algo épico para el final de un tema…">${esc(CP.pedido)}</textarea>
     <div class="cp-sugs">${CP_SUGS.map(s => `<button class="as-sug">${esc(s)}</button>`).join("")}</div>
     <div class="cp-params">
       <div><label>Instrumento</label>${segHTML("cpinst", CP_INST, CP.inst)}</div>
       <div><label>Largo</label>${segHTML("cplargo", CP_LARGO, CP.largo)}</div>
       ${db.bocetos.some(b => b.usuarioId === db.usuarioActual) ? `<div class="grow"><label for="cpBoc">Partir de un boceto</label><select id="cpBoc"><option value="">Ninguno, empezar de cero</option>${db.bocetos.filter(b => b.usuarioId === db.usuarioActual).map(b => `<option value="${b.id}" ${b.id === CP.boceto ? "selected" : ""}>${esc(b.titulo || "Sin título")}</option>`).join("")}</select></div>` : ""}
     </div>
-    <div class="row" style="margin-top:16px"><button class="btn primary" id="cpIr" ${CP.cargando ? "disabled" : ""}>${ic("bocetos", 16)}Componer</button><span class="small muted">${esc(IA_MODELOS.find(m => m[0] === iaModelo())?.[1] || "")} · suele tardar entre 30 segundos y 2 minutos</span></div>
+    <div class="row" style="margin-top:16px"><button class="btn primary" id="cpIr">${ic("bocetos", 16)}Componer</button>${iaLista() ? `<button class="btn" id="cpIA" ${CP.cargando ? "disabled" : ""}>${ic("chat", 16)}Pedírselo a Claude</button><span class="small muted">Claude tarda 30 s a 2 min y usa tu clave</span>` : ""}</div>
   </div>
   ${CP.cargando ? `<div class="card cb-cargando"><span class="as-puntos"><i></i><i></i><i></i></span><div><b>Componiendo con los libros…</b><div class="small muted" id="cpSeg">Leyendo los capítulos y probando ideas.</div></div></div>` : ""}
   ${CP.error ? `<div class="card as-err-card">${mdHTML(CP.error)}</div>` : ""}
   ${comp ? cpResultadoHTML(comp) : ""}
-  ${lista.length > 1 ? `<h3 style="margin-top:28px">Anteriores</h3><div class="list">${lista.map((c, i) => i === CP.actual ? "" : `<button class="lrow lrow-btn cp-ant" data-cpver="${i}"><span class="boc-ic">${ic("bocetos", 16)}</span><span class="t boc-t"><span>${esc(c.titulo)}</span><span class="boc-sub">${esc(c.tonalidad)} · ${esc(c.compas)} · ${c.tempo} bpm</span></span><span class="num">${c.fecha.slice(8, 10)}/${c.fecha.slice(5, 7)}</span></button>`).join("")}</div>` : ""}`}`;
+  ${lista.length > 1 ? `<h3 style="margin-top:28px">Anteriores</h3><div class="list">${lista.map((c, i) => i === CP.actual ? "" : `<button class="lrow lrow-btn cp-ant" data-cpver="${i}"><span class="boc-ic">${ic("bocetos", 16)}</span><span class="t boc-t"><span>${esc(c.titulo)}</span><span class="boc-sub">${esc(c.tonalidad)} · ${esc(c.compas)} · ${c.tempo} bpm</span></span><span class="num">${c.fecha.slice(8, 10)}/${c.fecha.slice(5, 7)}</span></button>`).join("")}</div>` : ""}`;
 
-  $("#cpConfig") && ($("#cpConfig").onclick = () => { AS.ajustes = true; irA("asistente"); });
-  if (!iaLista()) return;
   v.querySelectorAll("[data-cplib]").forEach(c => c.onchange = () => { CP.fuentes = [...v.querySelectorAll("[data-cplib]:checked")].map(x => x.dataset.cplib); c.closest(".cp-libro").classList.toggle("on", c.checked); $("#cpTodos").textContent = CP.fuentes.length === LIBROS.length ? "Ninguno" : "Todos los libros"; });
   $("#cpTodos").onclick = () => { CP.pedido = $("#cpTxt").value; CP.fuentes = CP.fuentes.length === LIBROS.length ? [] : LIBROS.map(l => l.id); render(); };
   $("#cpEst").onchange = ev => CP.soloEstudiado = ev.target.checked;
   $("#cpTxt").oninput = ev => CP.pedido = ev.target.value;
   $("#cpBoc") && ($("#cpBoc").onchange = ev => CP.boceto = ev.target.value);
-  enlazarPills(v.querySelector(".cp-params"), { cpinst: CP.inst, cplargo: CP.largo }, () => { CP.inst = v.querySelector("[data-pill='cpinst'] .on").dataset.v; CP.largo = v.querySelector("[data-pill='cplargo'] .on").dataset.v; });
+  const pill = k => v.querySelector(`[data-pill='${k}'] .on`).dataset.v;
+  v.querySelectorAll(".cp-params").forEach(g => enlazarPills(g, {}, () => { CP.inst = pill("cpinst"); CP.largo = pill("cplargo"); CP.caracter = pill("cpcar"); CP.estilo = pill("cpest"); }));
   v.querySelectorAll(".cp-sugs .as-sug").forEach(b => b.onclick = () => { $("#cpTxt").value = CP.pedido = b.textContent; });
-  $("#cpIr").onclick = () => { CP.conv = null; cpComponer(); };
+  $("#cpIr").onclick = () => cpLocal();
+  $("#cpFocoX") && ($("#cpFocoX").onclick = () => { CP.foco = null; render(); });
+  $("#cpIA") && ($("#cpIA").onclick = () => { CP.conv = null; cpComponer(); });
   v.querySelectorAll("[data-cpver]").forEach(b => b.onclick = () => { CP.actual = +b.dataset.cpver; CP.conv = null; render(); $(".cp-res")?.scrollIntoView({ block: "start" }); });
   if (CP.cargando) { const t = setInterval(() => { const s = $("#cpSeg"); if (!s || !CP.cargando) return clearInterval(t); s.textContent = `${Math.round((Date.now() - CP.inicio) / 1000)} s · leyendo los capítulos y probando ideas.`; }, 1000); }
   if (comp) cpEnlazarResultado(v, comp);
@@ -195,11 +207,12 @@ function cpResultadoHTML(c) {
       <div class="ej-prog"><i></i></div></div>`).join("")}</div>
     ${malos.length ? `<p class="small" style="color:var(--bad)">La app no sabe tocar: ${esc(malos.join(", "))}. Se saltean al escuchar.</p>` : ""}
     <h3>De dónde sale cada recurso</h3>
-    <div class="list cp-recs">${c.recursos.map(r => { const f = cpCap(r.capitulo_id); return `<div class="cp-rec"><span class="dot area-${f?.c.area || "composicion"}"></span><div class="grow"><b>${esc(r.recurso)}</b> <span class="muted small">· ${esc(r.donde)}</span><div class="small">${esc(r.por_que)}</div></div>${f ? `<button class="btn ghost sm" data-cpcap="${f.l.id}|${f.c.id}" title="${esc(f.l.titulo)}: ${esc(f.c.t)}">${ic("libros", 14)}<span>${esc(f.l.titulo.split(" ")[0])} ${esc(f.c.n)}</span></button>` : `<span class="small muted">${esc(r.capitulo_id)}</span>`}</div>`; }).join("")}</div>
+    <div class="list cp-recs">${c.recursos.map(r => { const f = cpCap(r.capitulo_id); return `<div class="cp-rec"><span class="dot area-${f?.c.area || "composicion"}"></span><div class="grow"><b>${esc(r.recurso)}</b> <span class="muted small">· ${esc(r.donde)}</span><div class="small">${esc(r.por_que)}</div></div>${f ? `<button class="btn ghost sm" data-cpcap="${f.l.id}|${f.c.id}" title="${esc(f.l.titulo)}: ${esc(f.c.t)}">${ic("libros", 14)}<span>${esc(f.l.titulo.split(/[\s,:·]/)[0])} ${esc(f.c.n)}</span></button>` : `<span class="small muted">${esc(r.capitulo_id)}</span>`}</div>`; }).join("")}</div>
     <h3>Cómo seguir</h3><ol class="cp-pasos">${c.como_seguir.map(p => `<li>${esc(p)}</li>`).join("")}</ol>
     <div class="card soft"><b>Para practicar hoy</b><div style="margin-top:4px">${esc(c.ejercicio)}</div></div>
-    <div class="cp-cambios"><input id="cpCambio" placeholder="Pedile cambios: más tensión en la B, otro final, menos notas…" autocomplete="off"><button class="btn" id="cpCambiar" ${CP.cargando ? "disabled" : ""}>Rehacer</button></div>
-    <p class="small muted">${esc(IA_MODELOS.find(m => m[0] === c.modelo)?.[1] || c.modelo || "")}${c.costo !== undefined ? ` · ≈ US$ ${c.costo.toFixed(3).replace(".", ",")}` : ""}</p>
+    ${c.local ? `<div class="row" style="margin:16px 0 8px"><button class="btn" id="cpOtra">${ic("repetir", 16)}Otra versión con lo mismo</button><span class="small muted">Compuesto por la app con ${c.recursos.length} recursos de tus libros.</span></div>`
+    : `<div class="cp-cambios"><input id="cpCambio" placeholder="Pedile cambios: más tensión en la B, otro final, menos notas…" autocomplete="off"><button class="btn" id="cpCambiar" ${CP.cargando || !iaLista() ? "disabled" : ""}>Rehacer</button></div>
+    <p class="small muted">${esc(IA_MODELOS.find(m => m[0] === c.modelo)?.[1] || c.modelo || "")}${c.costo !== undefined ? ` · ≈ US$ ${c.costo.toFixed(3).replace(".", ",")}` : ""}</p>`}
   </div>`;
 }
 function cpEnlazarResultado(v, c) {
@@ -212,5 +225,6 @@ function cpEnlazarResultado(v, c) {
     guardar(); editando = id; irA("bocetos"); toast("Guardado en Bocetos");
   };
   const cambiar = () => { const t = $("#cpCambio").value.trim(); if (!t) return; if (!CP.conv) { CP.pedido = `${c.pedido || c.idea}\n\nPartí de esta idea anterior: ${c.titulo} (${c.tonalidad}, ${c.compas}). ${c.secciones.map(s => `${s.nombre}: ${s.acordes}`).join(" · ")}\nCambios: ${t}`; cpComponer(); } else cpComponer(t); };
-  $("#cpCambiar").onclick = cambiar; $("#cpCambio").onkeydown = ev => ev.key === "Enter" && cambiar();
+  $("#cpCambiar") && ($("#cpCambiar").onclick = cambiar, $("#cpCambio").onkeydown = ev => ev.key === "Enter" && cambiar());
+  $("#cpOtra") && ($("#cpOtra").onclick = () => { const o = c.op || {}; Object.assign(CP, { foco: o.foco || null, fuentes: o.libros || CP.fuentes, soloEstudiado: !!o.soloEstudiado, caracter: o.caracter || c.caracter || CP.caracter, estilo: o.estilo || c.estilo || CP.estilo, inst: o.inst || CP.inst, largo: o.largo || CP.largo, pedido: o.texto ?? CP.pedido }); cpLocal(); });
 }

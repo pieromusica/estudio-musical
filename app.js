@@ -180,7 +180,6 @@ function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const ASISTENTE = ["asistente", "componer"];
 const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
@@ -198,7 +197,7 @@ function irA(t) {
 function marcarNav() {
   document.querySelectorAll("#tabs button").forEach(b => {
     const d = b.dataset.tab;
-    b.classList.toggle("active", d === tab || (d === "entrenar" && ENTRENAR.includes(tab)) || (d === "asistente" && ASISTENTE.includes(tab)));
+    b.classList.toggle("active", d === tab || (d === "entrenar" && ENTRENAR.includes(tab)));
     b.classList.toggle("m-active", d === "mas" && EN_MAS.includes(tab));
   });
 }
@@ -515,7 +514,7 @@ function vistaBocetos(v) {
   const dm = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
   v.innerHTML = `
   <div class="page-head row" style="align-items:flex-start"><div class="grow"><h1>Bocetos</h1><p class="lead">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p></div>
-    <div class="row"><button class="btn" id="bComp">${ic("chat", 16)}Componer con el asistente</button><button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div></div>
+    <div class="row"><button class="btn" id="bComp">${ic("bocetos", 16)}Componer</button><button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div></div>
   ${mis.length ? `<div class="lhead"><span></span><span>Boceto</span><span class="c3">Estado</span><span style="text-align:right">Editado</span></div>
   <div class="list">${mis.map(b => `<button class="lrow lrow-btn" data-abrir="${b.id}">
     <span class="boc-ic">${ic("bocetos", 16)}</span>
