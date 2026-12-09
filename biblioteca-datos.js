@@ -26,6 +26,7 @@ const BIB_DATOS = [
   { m: /introduction to jazz guitar soloing/, libro: "jazzsolo", inst: "guitarra" },
   { m: /como escribir canciones/, libro: "rothman" },
   { m: /creative practic|jazz musician.*guide/, libro: "berkman" },
+  { m: /modern chord progressions/, libro: "greene", inst: "guitarra" },
 
   // ---------- Teoría y armonía ----------
   { m: /chord finder/, tipo: "libro", g: "Teoría y armonía", inst: "guitarra", t: "Incredible Chord Finder", a: "Hal Leonard", s: "Diccionario de acordes con varias posiciones para cada uno." },

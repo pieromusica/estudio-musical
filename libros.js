@@ -217,7 +217,7 @@ function vistaCapitulo(v, l, c) {
   <h2>Resumen</h2>
   <ul class="puntos">${c.puntos.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
 
-  ${c.widget ? `<h2>${{ dimensiones: "Probá las dimensiones", cardinales: "Generador de puntos cardinales", serie: "Generador de series", formulas: "Entrenador de fórmulas de la frase", progresiones: "Mapa de progresiones usuales" }[c.widget]}</h2><div class="widget" id="cWidget"></div>` : ""}
+  ${c.widget ? `<h2>${{ dimensiones: "Probá las dimensiones", cardinales: "Generador de puntos cardinales", serie: "Generador de series", formulas: "Entrenador de fórmulas de la frase", progresiones: "Mapa de progresiones usuales", greene: "Taller de voicings" }[c.widget]}</h2><div class="widget" id="cWidget"></div>` : ""}
 
   ${c.oir?.length ? `<h2>Escuchalo</h2>
   <div class="ejs">${c.oir.map((ej, k) => `
@@ -259,7 +259,7 @@ function vistaCapitulo(v, l, c) {
     ${sig ? `<button class="navcard sig" data-ir="${sig.id}"><span class="muted small">Siguiente</span><b>${esc(sig.t)}</b></button>` : "<span></span>"}
   </div>`;
 
-  $("#cVolver").onclick = () => { Sonido.callar(); L.cap = null; render(); };
+  $("#cVolver").onclick = () => { Sonido.callar(); typeof tgCallar === "function" && tgCallar(); L.cap = null; render(); };
   $("#cAviso") && ($("#cAviso").onclick = () => rpAvisar({ tipo: "libro", donde: `${l.titulo} · ${c.t} (p. ${c.pag})`, ref: { libro: l.id, cap: c.id, pag: c.pag } }));
   document.querySelectorAll(".cap-nav [data-ir]").forEach(b => b.onclick = () => abrirCap(l.id, b.dataset.ir));
   $("#cLeer") && ($("#cLeer").onclick = () => abrirLector(l, c));
@@ -497,6 +497,116 @@ WIDGETS.progresiones = (cont) => {
     $("#pgPlay").onclick = () => reproducirEjemplo({ p: PROG.cadena.map(g => acordeGrado(g, PROG.ton)).join(" "), pulsos: 2, bpm: 96 });
     $("#pgDel").onclick = () => { PROG.cadena.pop(); dibujar(); };
     $("#pgBoc").onclick = () => abrirEnBocetos("Progresión (mapa de Piston)", PROG.cadena.map(g => acordeGrado(g, PROG.ton)).join(" "), `Grados: ${PROG.cadena.join(" – ")}`);
+  };
+  dibujar();
+};
+
+// ---- Taller de voicings (Ted Greene): escalas de acordes y fórmulas con posiciones que se encadenan ----
+// Las posiciones se calculan acá (escala de acordes: cada voz sube a la nota siguiente de la escala;
+// fórmulas: posiciones de buscarVoicings elegidas para que la voz de arriba y la mano se muevan poco).
+const TGW = { cap: null, modo: "prog", f: "I vi ii V", nivel: "sept", ton: "C", zona: "baja", tipo: "drop2", juego: "dgbe", dir: "sube", timers: [] };
+const TG_TON = [["C", "Do"], ["F", "Fa"], ["G", "Sol"], ["D", "Re"], ["E", "Mi"], ["A", "La"], ["Bb", "Si♭"]];
+const TG_PC = { C: 0, F: 5, G: 7, D: 2, E: 4, A: 9, Bb: 10 };
+const TG_ASC = { M: "", m: "m", dim: "dim", aum: "aug", maj7: "maj7", "7": "7", m7: "m7", m7b5: "m7b5", dim7: "dim7", "6": "6", m6: "m6", "9": "9", maj9: "maj9", m9: "m9", "7b9": "7b9", "7#9": "7#9", "13": "13", m11: "m11" };
+const TG_NIVEL = { triadas: "Tríadas", sept: "Séptimas", ext: "Extensiones", alt: "Alterados" };
+// [semitonos sobre la tónica, tipo, bajo en semitonos (opcional)]
+const TG_F = {
+  "I iii IV V": { gr: ["I", "iii", "IV", "V", "I"], triadas: "0 M|4 m|5 M|7 M|0 M", sept: "0 maj7|4 m7|5 maj7|7 7|0 maj7", ext: "0 6|4 m7|5 maj9|7 13|0 maj9" },
+  "Bajo por grados": { gr: ["I", "V/7", "vi", "I/5", "IV", "I/3", "ii", "V"], triadas: "0 M|7 M 11|9 m|0 M 7|5 M|0 M 4|2 m|7 M", sept: "0 maj7|7 7 11|9 m7|0 6 7|5 maj7|0 6 4|2 m7|7 7" },
+  "I vi ii V": { gr: ["I", "vi", "ii", "V", "I"], triadas: "0 M|9 m|2 m|7 M|0 M", sept: "0 maj7|9 m7|2 m7|7 7|0 maj7", ext: "0 6|9 m9|2 m9|7 13|0 maj9" },
+  "iii vi ii V": { gr: ["iii", "vi", "ii", "V", "I"], triadas: "4 m|9 m|2 m|7 M|0 M", sept: "4 m7|9 m7|2 m7|7 7|0 maj7", ext: "4 m7|9 m9|2 m9|7 13|0 6" },
+  "Ciclo de cuartas": { gr: ["I", "IV", "vii°", "iii", "vi", "ii", "V", "I"], triadas: "0 M|5 M|11 dim|4 m|9 m|2 m|7 M|0 M", sept: "0 maj7|5 maj7|11 m7b5|4 m7|9 m7|2 m7|7 7|0 maj7", ext: "0 6|5 maj9|11 m7b5|4 m7|9 m9|2 m9|7 13|0 maj9" },
+  "iii VI7 ii V7": { gr: ["iii", "VI7", "ii", "V7", "I"], triadas: "4 m|9 M|2 m|7 M|0 M", sept: "4 m7|9 7|2 m7|7 7|0 maj7", ext: "4 m7|9 7b9|2 m9|7 13|0 maj9", alt: "4 m7|9 7#9|2 m7|7 7b9|0 6" },
+  "iii vi II7 V7": { gr: ["iii", "vi", "II7", "V7", "I"], triadas: "4 m|9 m|2 M|7 M|0 M", sept: "4 m7|9 m7|2 7|7 7|0 maj7", ext: "4 m7|9 m9|2 9|7 13|0 6", alt: "4 m7|9 m7|2 7#9|7 7b9|0 maj9" },
+  "III7 VI7 II7 V7": { gr: ["III7", "VI7", "II7", "V7", "I"], triadas: "4 M|9 M|2 M|7 M|0 M", sept: "4 7|9 7|2 7|7 7|0 maj7", ext: "4 7|9 7b9|2 9|7 13|0 6", alt: "4 7#9|9 7b9|2 7#9|7 7b9|0 maj9" },
+};
+// Escalas de acordes: grados de la escala (0 = fundamental, 2 = 3ª, 4 = 5ª, 6 = 7ª; +7 = octava) y grupos de cuerdas (0 = 6ª … 5 = 1ª)
+const TG_ESC = {
+  triada3: { t: "Tríadas (3 notas)", st: [0, 2, 4], siete: false, juegos: { gbe: ["3-2-1", [3, 4, 5]], dgb: ["4-3-2", [2, 3, 4]], adg: ["5-4-3", [1, 2, 3]] } },
+  triada4: { t: "Tríadas (4 notas, 1ª inv.)", st: [2, 4, 7, 9], siete: false, juegos: { dgbe: ["4-3-2-1", [2, 3, 4, 5]], adgb: ["5-4-3-2", [1, 2, 3, 4]] } },
+  drop2: { t: "Séptimas drop 2", st: [-3, 0, 2, 6], siete: true, juegos: { dgbe: ["4-3-2-1", [2, 3, 4, 5]], adgb: ["5-4-3-2", [1, 2, 3, 4]], eadg: ["6-5-4-3", [0, 1, 2, 3]] } },
+  drop3: { t: "Séptimas drop 3", st: [0, 6, 9, 11], siete: true, juegos: { edgb: ["6-4-3-2", [0, 2, 3, 4]], agbe: ["5-3-2-1", [1, 3, 4, 5]] } },
+};
+const TG_MAY = [0, 2, 4, 5, 7, 9, 11], TG_ROM = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
+function tgGrDe(r, tipo) { const g = new Map(); Sonido.ACORDES[tipo].forEach((iv, k) => g.set((r + iv) % 12, AC_GR[tipo][k])); return g; }
+function tgEscala() {
+  const E = TG_ESC[TGW.tipo]; const cu = E.juegos[TGW.juego][1]; const ton = TG_PC[TGW.ton];
+  const midi = d => 12 * Math.floor(d / 7) + TG_MAY[((d % 7) + 7) % 7] + ton;
+  // Ventana de 8 acordes que entre en el mástil (trastes 0 a 17); si desde el I no entra, empieza en otro grado
+  const acorde = n => { const ms = E.st.map(s => 24 + midi(s + n)); return { n, ms, fr: ms.map((m, i) => m - AFIN.guitarra[cu[i]]) }; };
+  let mejor = null;
+  for (let n0 = -21; n0 <= 21; n0++) {
+    const v = []; for (let n = n0; n <= n0 + 7; n++) v.push(acorde(n));
+    const todos = v.flatMap(a => a.fr); const mn = Math.min(...todos), mx = Math.max(...todos); if (mn < 0) continue;
+    if (mx > 19) continue; const p = (((n0 % 7) + 7) % 7 === 0 ? 0 : 6) + Math.max(0, mx - 15) + mn * 0.15;
+    if (!mejor || p < mejor.p) mejor = { p, v };
+  }
+  const lista = mejor.v.map(({ n, ms, fr: f4 }) => {
+    const fr = [-1, -1, -1, -1, -1, -1]; f4.forEach((f, i) => fr[cu[i]] = f);
+    const g = ((n % 7) + 7) % 7; const r = (ton + TG_MAY[g]) % 12; const tipo = (E.siete ? ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"] : ["M", "m", "m", "M", "M", "m", "dim"])[g];
+    return { r, tipo, b: null, gr: TG_ROM[g], v: { fr, midis: ms, cejilla: null, dedos: digitacion(fr, null) } };
+  });
+  return TGW.dir === "baja" ? lista.reverse() : lista;
+}
+function tgFormula() {
+  const F = TG_F[TGW.f]; const nivel = F[TGW.nivel] ? TGW.nivel : "sept"; const ton = TG_PC[TGW.ton];
+  const acs = F[nivel].split("|").map((x, k) => { const [s, tipo, b] = x.split(" "); return { r: (ton + +s) % 12, tipo, b: b === undefined ? null : (ton + +b) % 12, gr: F.gr[k] }; });
+  const cands = acs.map(a => { let c = buscarVoicings(a.r, a.tipo, { bajo: a.b }); if (!c.length) c = buscarVoicings(a.r, a.tipo, { inversiones: true }); return c.length ? c : buscarVoicings(a.r, a.tipo); });
+  const centro = { baja: 2, media: 7, alta: 11 }[TGW.zona]; const pos = v => v.min || v.max || 0;
+  const paso = (a, b) => Math.abs(a.midis.at(-1) - b.midis.at(-1)) + Math.abs(pos(a) - pos(b)) * 0.7 + Math.abs(a.midis[0] - b.midis[0]) * 0.12 + b.s * 0.4;
+  // Camino de menor costo (Viterbi): primero cerca de la zona elegida, después que la mano y la voz de arriba se muevan poco
+  let costo = cands[0].map(v => Math.abs(pos(v) - centro) * 2 + v.s * 0.4); const de = [cands[0].map(() => -1)];
+  for (let k = 1; k < cands.length; k++) {
+    const nc = [], nd = [];
+    cands[k].forEach(v => { let mejor = Infinity, idx = 0; cands[k - 1].forEach((u, j) => { const c = costo[j] + paso(u, v) + Math.abs(pos(v) - centro) * 0.5; if (c < mejor) { mejor = c; idx = j; } }); nc.push(mejor); nd.push(idx); });
+    costo = nc; de.push(nd);
+  }
+  let j = costo.indexOf(Math.min(...costo)); const elegidos = [];
+  for (let k = cands.length - 1; k >= 0; k--) { elegidos.unshift(cands[k][j]); j = de[k][j]; }
+  return acs.map((a, k) => ({ ...a, v: elegidos[k] }));
+}
+const tgNombre = a => R_EN[a.r] + TG_ASC[a.tipo] + (a.b !== null && a.b !== a.r ? "/" + R_EN[a.b] : "");
+function tgCallar() { TGW.timers.forEach(clearTimeout); TGW.timers = []; document.querySelectorAll(".tg-ac.on").forEach(x => x.classList.remove("on")); }
+function tgTocar(lista, desde = 0, solo = false) {
+  tgCallar(); const bus = Sonido.nuevoBus(); const seg = 60 / 84 * 2; const t0 = Sonido.ac().currentTime + 0.06;
+  const sel = solo ? [lista[desde]] : lista;
+  sel.forEach((a, k) => {
+    const ms = [...a.v.midis].sort((x, y) => x - y);
+    ms.forEach((m, i) => Sonido.nota(m, t0 + k * seg + i * 0.028, seg * 0.95, 0.3, bus.out, "guitarra"));
+    const idx = solo ? desde : k;
+    TGW.timers.push(setTimeout(() => { document.querySelectorAll(".tg-ac").forEach((x, i) => x.classList.toggle("on", i === idx)); }, k * seg * 1000 + 60));
+  });
+  TGW.timers.push(setTimeout(tgCallar, sel.length * seg * 1000 + 200));
+}
+WIDGETS.greene = (cont, c) => {
+  if (TGW.cap !== c.id) { Object.assign(TGW, c.tg || {}); TGW.cap = c.id; }
+  const dibujar = () => {
+    tgCallar();
+    const esEsc = TGW.modo === "escala"; let lista = [], error = "";
+    if (esEsc && !TG_ESC[TGW.tipo].juegos[TGW.juego]) TGW.juego = Object.keys(TG_ESC[TGW.tipo].juegos)[0];
+    if (!esEsc && !TG_F[TGW.f][TGW.nivel]) TGW.nivel = "sept";
+    try { lista = esEsc ? tgEscala() : tgFormula(); } catch (e) { error = "No pude armar las posiciones de esta combinación."; }
+    const F = TG_F[TGW.f]; const ini = esEsc && lista.length ? (TGW.dir === "baja" ? lista.at(-1) : lista[0]).gr : "I";
+    cont.innerHTML = `
+    <div class="tg-ctl">
+      ${segHTML("modo", [["prog", "Fórmulas"], ["escala", "Escala de acordes"]], TGW.modo)}
+      <div class="row"><span class="small muted">Tonalidad</span>${segHTML("ton", TG_TON, TGW.ton)}</div>
+      ${esEsc ? `
+      <div class="row"><span class="small muted">Acordes</span>${segHTML("tipo", Object.entries(TG_ESC).map(([k, e]) => [k, e.t]), TGW.tipo)}</div>
+      <div class="row"><span class="small muted">Cuerdas</span>${segHTML("juego", Object.entries(TG_ESC[TGW.tipo].juegos).map(([k, j]) => [k, j[0]]), TGW.juego)}${segHTML("dir", [["sube", "Subiendo"], ["baja", "Bajando"]], TGW.dir)}</div>`
+      : `
+      <div class="row"><span class="small muted">Fórmula</span>${segHTML("f", Object.keys(TG_F).map(k => [k, k]), TGW.f)}</div>
+      <div class="row"><span class="small muted">Color</span>${segHTML("nivel", Object.keys(TG_NIVEL).filter(k => F[k]).map(k => [k, TG_NIVEL[k]]), TGW.nivel)}<span class="small muted">Zona</span>${segHTML("zona", [["baja", "Abajo"], ["media", "Medio"], ["alta", "Arriba"]], TGW.zona)}</div>`}
+    </div>
+    ${error ? `<p class="muted">${error}</p>` : `
+    <div class="tg-fila">${lista.map((a, k) => `<button class="tg-ac" data-tg="${k}" title="Escuchar ${esc(tgNombre(a))}"><b>${esc(tgNombre(a))}</b><span class="small muted">${esc(a.gr)}</span>${svgDiagrama(a.v, a.r, tgGrDe(a.r, a.tipo))}</button>`).join("")}</div>
+    <p class="small muted tg-nota">${esEsc ? `Cada voz sube a la nota siguiente de la escala: así salen todos los acordes de la tonalidad con la misma disposición. Cambiá de cuerdas para ver la transferencia.${ini !== "I" ? ` En estas cuerdas arranca en el ${ini} para no pasar del traste 19.` : ""}` : "Posiciones elegidas para que la voz de arriba y la mano se muevan lo menos posible. Tocá un acorde para escucharlo solo."}</p>
+    <div class="row"><button class="btn primary" id="tgPlay">${ic("play", 16)}Escuchar todo</button><button class="btn ghost" id="tgBoc">${ic("bocetos", 16)}A Bocetos</button></div>`}`;
+    enlazarPills(cont, TGW, dibujar);
+    if (error) return;
+    cont.querySelectorAll("[data-tg]").forEach(b => b.onclick = () => tgTocar(lista, +b.dataset.tg, true));
+    cont.querySelector("#tgPlay").onclick = () => tgTocar(lista);
+    cont.querySelector("#tgBoc").onclick = () => abrirEnBocetos(esEsc ? `Escala de acordes en ${TGW.ton}` : `${TGW.f} en ${TGW.ton} (Greene)`, lista.map(tgNombre).join(" "), `Grados: ${lista.map(a => a.gr).join(" – ")}\nPosiciones (de la 6ª a la 1ª cuerda): ${lista.map(a => a.v.fr.map(f => f < 0 ? "x" : f).join("-")).join(" · ")}`);
   };
   dibujar();
 };

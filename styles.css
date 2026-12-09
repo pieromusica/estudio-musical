@@ -1149,3 +1149,17 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
   .cn-hoja.con-trad>.cn-t{border-left:0;padding-left:0;margin:-1px 0 6px;color:#8a6d3b}
   .cn-hoja.con-trad>.cn-t:empty{display:none}
 }
+
+/* ---------- Taller de voicings (libro de Ted Greene) ---------- */
+.tg-ctl{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.tg-ctl .row{flex-wrap:wrap;gap:8px}
+.tg-ctl .pills{flex-wrap:wrap;max-width:100%;min-width:0}
+.tg-fila{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.tg-ac{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:2px;width:132px;padding:10px 6px 6px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .12s}
+.tg-ac b{font-size:15px;font-weight:600;white-space:nowrap}
+.tg-ac .diag{width:118px;margin-top:4px}
+.tg-ac:hover{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.tg-ac.on{border-color:var(--accent);background:var(--accent-soft);box-shadow:var(--sombra)}
+.tg-ac:active{transform:scale(.97)}
+.tg-nota{margin:2px 0 12px}
+@media(max-width:600px){ .tg-ac{width:112px} .tg-ac .diag{width:100px} }
