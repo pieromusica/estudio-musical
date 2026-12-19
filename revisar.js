@@ -120,8 +120,9 @@ async function rvDibujar() {
 // ---------------- Versión corregida en tus cancioneros ----------------
 // La canción guarda una huella del cifrado del que salió; si el archivo trae otro distinto, hay una versión nueva.
 function rvVersionNueva(c) {
-  if (c.fuente?.tipo !== "cancionero" || typeof CIF === "undefined" || !CIF.mapa) return null;
-  const x = (CIF.lista || []).find(y => rvIgual(c, y)); if (!x) return null;
+  if (c.fuente?.tipo !== "cancionero" || typeof CIF === "undefined") return null;
+  const deApp = typeof ARM_LIBRO !== "undefined" && c.fuente.libro === ARM_LIBRO; if (!deApp && !CIF.mapa) return null;
+  const x = (deApp ? ARM_LISTA : CIF.lista || []).find(y => rvIgual(c, y)); if (!x) return null;
   const nueva = c.fuente.h ? bibHash(x.texto) !== c.fuente.h : (!c.fuente.editado && x.texto !== c.texto);
   return nueva && x.texto !== c.texto ? x : null;
 }

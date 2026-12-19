@@ -195,8 +195,8 @@ function spRepertorioHTML() {
   const res = SP_CATALOGO.filter(x => (!SPR.fuente || x[3] === SPR.fuente) && (!q || spNorm(x[0] + " " + x[1]).includes(q)));
   const con = SP_CATALOGO.filter(x => x[2]).length;
   const nCif = CIF.mapa ? SP_CATALOGO.filter(cifDe).length : 0;
-  return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}De tus cancioneros <span class="n">${SP_CATALOGO.length}</span></div>
-  ${SPR.abierto ? `<p class="small muted" style="margin:-4px 0 12px">Canciones de los cancioneros de tu carpeta. ${con} ya tienen su link de Spotify y suenan directo; las demás se buscan solas cuando las agregás.</p>
+  return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}Repertorio <span class="n">${SP_CATALOGO.length}</span></div>
+  ${SPR.abierto ? `<p class="small muted" style="margin:-4px 0 12px">Canciones de los cancioneros de tu carpeta y armonías de la app${typeof ARMONIAS !== "undefined" ? ` (${ARMONIAS.length}: ${[...new Set(ARMONIAS.map(x => x.g.toLowerCase()))].join(", ").replace(/, ([^,]*)$/, " y $1")}, con el tiempo de cada cambio para la grilla de tempo)` : ""}. ${con} ya tienen su link de Spotify y suenan directo; las demás se buscan solas cuando las agregás.</p>
   <div class="sp-cif">${CIF.mapa ? `${ic("canciones", 16)}<span><b>${nCif} con los acordes de tus cancioneros.</b> Tocá Abrir y la canción entra a tu lista con su cifrado.</span>${typeof vistaRevisar === "function" ? `<button class="btn sm" id="rvIr">${ic("ojo", 14)}Revisar uno por uno</button>` : ""}<button class="btn sm ghost" id="cifRecargar">Actualizar</button>`
     : `${ic("canciones", 16)}<span>Los acordes de tus cancioneros en PDF están en el archivo <b>${esc(CIF.nombre)}</b> de tu carpeta MUSICA. Cargalo una vez en este dispositivo.</span><button class="btn sm primary" id="cifCargar">Cargar acordes</button>`}
     <input type="file" id="cifArchivo" accept=".json,application/json" hidden></div>
@@ -236,7 +236,7 @@ const CIF = { mapa: null, porArtista: null, lista: null, leido: false, nombre: "
 const cifClave = (t, g) => spNorm(t) + "|" + g;
 // Dos temas pueden dar la misma clave ("La flaca" y "Flaca"): con el artista se distinguen
 function cifIndexar(d) { CIF.lista = d.canciones; CIF.mapa = new Map(d.canciones.map(c => [cifClave(c.t, c.g), c])); CIF.porArtista = new Map(d.canciones.map(c => [cifClave(c.t, c.g) + "|" + spNorm(c.a), c])); }
-function cifDe(x) { const k = cifClave(x[0], x[3]); return CIF.porArtista?.get(k + "|" + spNorm(x[1])) || (x[4] && CIF.porArtista?.get(k + "|" + spNorm(x[4]))) || CIF.mapa?.get(k) || null; }
+function cifDe(x) { const k = cifClave(x[0], x[3]); return CIF.porArtista?.get(k + "|" + spNorm(x[1])) || (x[4] && CIF.porArtista?.get(k + "|" + spNorm(x[4]))) || CIF.mapa?.get(k) || (typeof armDe === "function" ? armDe(x) : null); }
 async function cifCargar() { try { const d = await PDFS.get("_cifrados"); if (d?.canciones) cifIndexar(d); } catch (e) {} }
 async function cifImportar(file) {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { throw new Error("Ese archivo no es el de los cifrados"); }

@@ -1169,3 +1169,49 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
 .cp-son .cp-bat{margin-bottom:8px}
 .cp-din{margin-top:4px;color:var(--text)}
 @media(max-width:600px){ .cp-son > div{width:100%} .cp-son select{width:100%} }
+
+/* ---------- Grilla de tempo: en qué tiempo cae cada acorde y cada sílaba ---------- */
+.cn-cuerpo.con-grilla{grid-template-columns:minmax(0,1fr)}
+.gr-barra{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--R);background:var(--card)}
+.gr-barra input[type=number]{width:64px;text-align:center;padding:5px 4px;font-variant-numeric:tabular-nums}
+.gr-sel{display:flex;align-items:center;gap:6px;margin:0}
+.gr-sel select{width:auto;padding:5px 8px}
+.gr-acc{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:12px 0 6px}
+.gr-info{margin:8px 0 2px}
+.gr-ley{margin:0 0 14px}
+.gr-ley s,.gr-c s{text-decoration:none;color:var(--accent);font-weight:700}
+.gr-ley-ac{color:var(--accent);font-weight:600}
+.gr-ley-sinc{color:#c46a12;font-weight:600}
+.gr-letra-box{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--R);background:var(--card)}
+.gr-letra-box textarea{min-height:220px}
+.gr-filas{display:flex;flex-direction:column;gap:14px}
+.gr-sec{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:10px 0 4px}
+.gr-sec span{text-transform:none;letter-spacing:0;font-weight:400}
+.gr-compases{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));row-gap:8px}
+.gr-compas{display:grid;grid-template-columns:repeat(var(--cc),minmax(0,1fr));grid-template-rows:30px 26px 28px;position:relative;border-left:2px solid #4a4038;background:var(--card)}
+.gr-compases .gr-compas:last-child{border-right:2px solid #4a4038}
+.gr-c{grid-row:1/-1;display:flex;flex-direction:column;align-items:center;gap:0;padding-top:2px;border-left:1px dotted var(--line);font-size:10px;line-height:1.25;color:var(--faint);cursor:pointer;min-width:0}
+.gr-c:first-child{border-left:0}
+.gr-c.gr-pulso{border-left:1px solid var(--line2);color:var(--muted);background:linear-gradient(var(--hover),transparent 46%)}
+.gr-c em{font-style:normal}
+.gr-c.gr-X{background:linear-gradient(#fbe3e6,transparent 46%)}
+.gr-c:hover{background:var(--accent-soft)}
+.gr-ac{grid-row:2;align-self:center;padding-left:3px;font-weight:700;font-size:14px;color:var(--accent);white-space:nowrap;pointer-events:none;z-index:1;overflow:visible}
+.gr-ac.gr-sinc{color:#c46a12}
+.gr-sil{grid-row:3;align-self:center;display:flex;gap:2px;padding-left:2px;white-space:nowrap;z-index:2;min-width:0}
+.gr-sil.baja{grid-row:4}
+.gr-compas.dos-renglones{grid-template-rows:30px 26px 24px 26px}
+.gr-filas.con-letra .gr-compases{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.gr-sil i{font-style:normal;font-size:13.5px;cursor:pointer;padding:1px 2px;border-radius:5px;color:var(--text)}
+.gr-sil i:hover{background:var(--soft)}
+.gr-sil i.ton{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:600}
+.gr-sil i.tuya{color:var(--ok)}
+.gr-sil i.sel{background:var(--accent);color:#fff}
+.gr-sil i.marcada{background:#e6f2ea}
+.gr-cur{grid-row:1/-1;background:rgb(200 16 46/.13);border-left:2px solid var(--accent);pointer-events:none;z-index:3}
+.gr-vivo{position:fixed;inset:auto 0 0 0;z-index:60;display:flex;justify-content:center;padding:0 12px calc(16px + env(safe-area-inset-bottom))}
+.gr-vivo-box{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px,100%);padding:16px 18px;border-radius:22px;background:var(--card);box-shadow:var(--sombra-flota);text-align:center}
+.gr-vivo-box b{font-family:var(--display);font-size:20px}
+.gr-vivo-sig{font-family:var(--display);font-size:34px;font-weight:700;color:var(--accent);min-height:44px}
+.gr-vivo-tap{width:100%;padding:16px;font-size:17px}
+@media(max-width:600px){ .gr-compases{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))} .gr-filas.con-letra .gr-compases{grid-template-columns:1fr} .gr-sil i{font-size:12.5px} .gr-ac{font-size:13px} }
