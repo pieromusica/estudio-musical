@@ -23,8 +23,8 @@ const Sonido = (() => {
   function elegirPiano(id) { piano = PIANOS[id] ? id : "cola"; return ctx ? cargarPiano(piano) : Promise.resolve(false); }
   const pianoListo = id => id === "sintetizado" || !!bancos[id]?.listo;
   // Toca la muestra más cercana, afinada con playbackRate. vel 0..1: más fuerte y más brillante
-  function muestra(midi, t, pico, vel, dest) {
-    const id = pianoActual(), b = bancos[id]; if (!b?.listo) return null;
+  function muestra(midi, t, pico, vel, dest, id = pianoActual()) {
+    const b = bancos[id]; if (!b?.listo) return null;
     const base = MUESTRAS.reduce((a, m) => Math.abs(m - midi) < Math.abs(a - midi) ? m : a);
     const c = ac(), src = c.createBufferSource(); src.buffer = b.buf.get(base); src.playbackRate.value = Math.pow(2, (midi - base) / 12);
     const f = c.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700 + 15000 * Math.pow(vel, 1.6);
@@ -119,11 +119,13 @@ const Sonido = (() => {
     g.gain.setValueAtTime(v, t); g.gain.setTargetAtTime(0.0001, t + dur, 0.09);
     src.connect(f); f.connect(g); g.connect(dest || master); src.start(t); src.stop(t + dur + 0.8);
   }
-  // timbre: "piano" (por defecto, el piano elegido en Sonido), "guitarra" o "bajo"
+  // timbre: "piano" (por defecto, el piano elegido en Sonido), "piano:<id>" (un banco concreto), "guitarra" o "bajo"
   function nota(midi, t, dur = 1, vel = 0.35, dest = null, timbre = "piano") {
     if (salida) return salida(midi, t, dur, Math.min(1, vel / 0.42), dest && busDe.get(dest));
     if (timbre === "guitarra" || timbre === "bajo") return cuerda(midi, t, dur, vel, dest, timbre);
-    const m = muestra(midi, t, vel, Math.min(1, vel / 0.42), dest || master);
+    const banco = timbre.startsWith("piano:") ? timbre.slice(6) : pianoActual();
+    if (banco !== pianoActual() && PIANOS[banco] && !bancos[banco]) cargarPiano(banco); // la primera vez suena sintetizado mientras baja
+    const m = banco === "sintetizado" ? null : muestra(midi, t, vel, Math.min(1, vel / 0.42), dest || master, banco);
     if (m) { m.g.gain.setTargetAtTime(0.0001, t + dur, 0.12); m.src.stop(t + dur + 1); return; }
     const c = ac();
     const g = c.createGain();
@@ -273,7 +275,7 @@ const Sonido = (() => {
     if (h.src) h.src.stop(t + 1); else { h.o1.stop(t + 0.6); h.o2.stop(t + 0.6); }
   }
 
-  return { ac, reiniciar, PIANOS, elegirPiano, precargar, pianoActual, pianoListo, set salida(f) { salida = f; }, get salida() { return salida; }, tiempoEn, latenciaSalida, setVolVivo, monitor, monitorOff, monitorVol, monitorNivel, get monitorActivo() { return mon; },
+  return { ac, reiniciar, PIANOS, elegirPiano, cargarPiano, precargar, pianoActual, pianoListo, set salida(f) { salida = f; }, get salida() { return salida; }, tiempoEn, latenciaSalida, setVolVivo, monitor, monitorOff, monitorVol, monitorNivel, get monitorActivo() { return mon; },
     nota, notaOn, notaOff, tocar, campana, click, golpe, bus, nuevoBus, callar, metroStart, metroStop, metroBpm, get metroOn() { return metro.on; },
     NOMBRES, LATINO, INTERVALOS, NOMBRE_INTERVALO, ACORDES, NOMBRE_ACORDE, ESCALAS, NOMBRE_ESCALA, GRADOS,
     parseAcorde, midisDeAcorde, tocarProgresion, voicing };

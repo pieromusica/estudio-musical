@@ -109,16 +109,25 @@ async function cpComponer(cambios = "") {
 }
 
 // ---------------- Audio: acordes + melodía de una sección ----------------
-const cpPulsos = c => +String(c || "4").split("/")[0] || 4; // en 6/8 el pulso es la corchea
-function cpEjemplo(comp, secs) {
-  const pulsos = cpPulsos(comp.compas);
-  const p = secs.map(s => s.acordes).join(" ");
-  const n = secs.map(s => { const tot = leerSecuencia(s.melodia).total; const falta = leerProgresion(s.acordes).acordes.length * pulsos - tot; return s.melodia + (falta > 0.01 ? ` _:${falta}` : ""); }).join(" ");
-  return { p, n, pulsos, bpm: comp.tempo || 90 };
-}
+// Sonidos para escuchar: por instrumento, guardados en los ajustes ("" = el de siempre para ese instrumento)
+const cpInstTocar = c => c.tocarCon || c.inst || "piano";
+function cpSon(inst) { db.ajustes.compSon ||= {}; return (db.ajustes.compSon[inst] ||= { mel: "", arm: "", bat: null }); }
 function cpTocar(clave, comp, secs) {
   if (CP.sonando === clave) { Sonido.callar(); cpMarcar(null); return; }
-  Sonido.callar(); const dur = reproducirEjemplo(cpEjemplo(comp, secs)); cpMarcar(clave, dur);
+  Sonido.callar(); const inst = cpInstTocar(comp), so = cpSon(inst);
+  const dur = arrTocar(comp, secs, { inst, mel: so.mel || undefined, arm: so.arm || undefined, bateria: so.bat ?? undefined }); cpMarcar(clave, dur);
+}
+function cpSonidosHTML(c) {
+  const inst = cpInstTocar(c), so = cpSon(inst), def = arrDefaults(inst, c.estilo || "libre");
+  const nomS = k => SONIDOS.find(x => x[0] === k)?.[1] || k;
+  const sel = (id, val, ops, defv) => `<select id="${id}"><option value="">${esc(nomS(defv))} (recomendado)</option>${ops.filter(o => o[0] !== defv).map(([k, t]) => `<option value="${k}" ${k === val ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const armOps = SONIDOS.filter(([k]) => !["flauta", "voz", "sinte", "marimba"].includes(k));
+  return `<div class="cp-son">
+    <div><label>Tocar con</label>${segHTML("cptoc", CP_INST, inst)}</div>
+    <div><label for="cpSonMel">Melodía</label>${sel("cpSonMel", so.mel, SONIDOS, def.mel)}</div>
+    <div><label for="cpSonArm">Acompañamiento</label>${sel("cpSonArm", so.arm, armOps, def.arm)}</div>
+    <label class="tgl cp-bat"><input type="checkbox" id="cpSonBat" ${(so.bat ?? def.bateria) ? "checked" : ""}> Batería</label>
+  </div>`;
 }
 function cpMarcar(clave, dur = 0) {
   CP.sonando = clave; clearTimeout(CP.tSon);
@@ -200,9 +209,11 @@ function cpResultadoHTML(c) {
     <p>${esc(c.idea)}</p>
     <div class="cb-datos"><div><span class="small muted">Tonalidad</span><b>${esc(c.tonalidad)}</b></div><div><span class="small muted">Compás</span><b>${esc(c.compas)}</b></div><div><span class="small muted">Tempo</span><b>${c.tempo} bpm</b></div></div>
     <div class="row" style="margin:4px 0 12px"><h3 class="grow" style="margin:0">Secciones</h3><button class="btn sm" data-cpplay="todo"><span class="pb">${ic("play", 16)}</span>Escuchar todo</button></div>
+    ${cpSonidosHTML(c)}
     <div class="cp-secs">${c.secciones.map((s, i) => `<div class="cp-sec">
       <button class="cp-pb" data-cpplay="s${i}" aria-label="Escuchar ${esc(s.nombre)}"><span class="pb">${ic("play", 16)}</span></button>
       <div class="grow"><div class="row"><span class="cn-sec" style="margin:0">${esc(s.nombre)}</span><code class="chordline">${esc(s.acordes)}</code></div>
+      ${s.dinamica ? `<div class="cp-din small">${esc(s.dinamica)}</div>` : ""}
       <div class="small muted" style="margin-top:4px">${esc(s.como_tocarla)}</div></div>
       <div class="ej-prog"><i></i></div></div>`).join("")}</div>
     ${malos.length ? `<p class="small" style="color:var(--bad)">La app no sabe tocar: ${esc(malos.join(", "))}. Se saltean al escuchar.</p>` : ""}
@@ -216,10 +227,16 @@ function cpResultadoHTML(c) {
   </div>`;
 }
 function cpEnlazarResultado(v, c) {
+  const reSon = () => { const y = window.scrollY; Sonido.callar(); cpMarcar(null); render(); window.scrollTo(0, y); };
+  enlazarPills(v.querySelector(".cp-son"), {}, () => { c.tocarCon = v.querySelector("[data-pill='cptoc'] .on").dataset.v; cpGuardar(); reSon(); });
+  const so = () => cpSon(cpInstTocar(c));
+  $("#cpSonMel").onchange = ev => { so().mel = ev.target.value; guardar(); Sonido.callar(); cpMarcar(null); };
+  $("#cpSonArm").onchange = ev => { so().arm = ev.target.value; guardar(); Sonido.callar(); cpMarcar(null); };
+  $("#cpSonBat").onchange = ev => { so().bat = ev.target.checked; guardar(); Sonido.callar(); cpMarcar(null); };
   v.querySelectorAll("[data-cpplay]").forEach(b => b.onclick = () => { const k = b.dataset.cpplay; cpTocar(k, c, k === "todo" ? c.secciones : [c.secciones[+k.slice(1)]]); });
   v.querySelectorAll("[data-cpcap]").forEach(b => b.onclick = () => { const [l, id] = b.dataset.cpcap.split("|"); abrirCap(l, id); });
   $("#cpBoceto").onclick = () => {
-    const notas = [c.idea, "", ...c.secciones.map(s => `${s.nombre}: ${s.acordes}\nMelodía: ${s.melodia}\n${s.como_tocarla}`), "", "Recursos:", ...c.recursos.map(r => `- ${r.recurso} (${r.capitulo_id}, ${r.donde}): ${r.por_que}`), "", "Cómo seguir:", ...c.como_seguir.map((p, i) => `${i + 1}. ${p}`)].join("\n");
+    const notas = [c.idea, "", ...c.secciones.map(s => `${s.nombre}: ${s.acordes}\nMelodía: ${s.melodia}${s.dinamica ? `\nDinámica: ${s.dinamica}` : ""}\n${s.como_tocarla}`), "", "Recursos:", ...c.recursos.map(r => `- ${r.recurso} (${r.capitulo_id}, ${r.donde}): ${r.por_que}`), "", "Cómo seguir:", ...c.como_seguir.map((p, i) => `${i + 1}. ${p}`)].join("\n");
     const id = nuevoBoceto(); const b = db.bocetos.find(x => x.id === id);
     Object.assign(b, { titulo: c.titulo, tonalidad: c.tonalidad.split(" ")[0], tempo: c.tempo, compas: c.compas, acordes: c.secciones.map(s => s.acordes).join(" | "), notas });
     guardar(); editando = id; irA("bocetos"); toast("Guardado en Bocetos");

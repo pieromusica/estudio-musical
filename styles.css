@@ -1163,3 +1163,9 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
 .tg-ac:active{transform:scale(.97)}
 .tg-nota{margin:2px 0 12px}
 @media(max-width:600px){ .tg-ac{width:112px} .tg-ac .diag{width:100px} }
+.cp-son{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-end;margin:0 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--R)}
+.cp-son label{margin:0 0 4px}
+.cp-son select{min-width:190px}
+.cp-son .cp-bat{margin-bottom:8px}
+.cp-din{margin-top:4px;color:var(--text)}
+@media(max-width:600px){ .cp-son > div{width:100%} .cp-son select{width:100%} }

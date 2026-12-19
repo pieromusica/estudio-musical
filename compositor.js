@@ -25,7 +25,7 @@ const CM_REC = {
   secundarias: ["pi-16", "ci-04", "bk-08", "gr-12", "gr-14"], prestamo: ["pi-14", "ci-04"], napolitana: ["pi-26"], dim7: ["pi-21"], inversiones: ["pi-06", "pi-10", "gr-08"],
   septimas: ["pi-23", "pi-24", "bl-03", "gr-05"], secuencia: ["pi-20", "ma-03", "gr-11"], modulacion: ["ci-05", "pi-14"], rota: ["pi-17", "pi-11"],
   motivo: ["ci-15", "pi-07", "ma-02", "ro-10", "ro-09"], cardinales: ["ci-08", "pi-07"], apoyatura: ["pi-08", "ma-04"], frase: ["vg-8", "vg-9", "vg-7", "pi-13", "ro-01"],
-  climax: ["ma-03", "pi-07", "ro-14", "ro-13"], forma: ["un-07", "ci-15", "ro-02", "ro-03"], sesquialtera: ["ci-12"], aditivo: ["ci-13", "bk-09"], dimensiones: ["ci-18", "ci-00"],
+  dinamica: ["un-06", "ci-18", "ef-05", "ma-03"], climax: ["ma-03", "pi-07", "ro-14", "ro-13"], forma: ["un-07", "ci-15", "ro-02", "ro-03"], sesquialtera: ["ci-12"], aditivo: ["ci-13", "bk-09"], dimensiones: ["ci-18", "ci-00"],
   afectos: ["ma-07", "ma-08"], cuartas: ["ci-07", "pi-31"], blues: ["bl-01"], turnaround: ["bl-05", "bk-08", "gr-09", "gr-10"], shuffle: ["bl-06", "bl-02"], shell: ["bl-09", "bk-06"],
   textura: ["pi-18", "ci-14", "ro-11", "bk-11", "gr-07"], capas: ["ci-14", "ro-11", "ro-08"],
 };
@@ -188,7 +188,7 @@ function componerLocal(op) {
   const clamp = m => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
   let ultimo = clamp(midiPc(ton, 67));
   const climaxSec = secs.findIndex(s => s.b) >= 0 ? secs.findIndex(s => s.b) : secs.length - 1;
-  let apoy = 0, sesq = false;
+  let apoy = 0, sesq = false, sinc = 0;
   secs.forEach((s, si_) => {
     const tr = s.tr || 0; const out = [];
     s.ac.forEach((c, i) => {
@@ -205,18 +205,34 @@ function componerLocal(op) {
       const notas = []; let m = punto;
       rit.forEach((d, k) => {
         if (k === 0) {
-          if (rit.length > 1 && !finFrase && apoy < 3 && si(0.25)) { const ap = paso(punto, 1, e); notas.push([ap, d]); m = punto; apoy++; return; } // apoyatura: arriba y resuelve
+          if (rit.length > 1 && !finFrase && apoy < 3 && si(0.25)) { const ap = paso(punto, 1, e); notas.push([ap, d, true]); m = punto; apoy++; return; } // apoyatura: arriba y resuelve, acentuada
           notas.push([punto, d]); m = punto; return;
         }
         if (k === 1 && notas.length === 1 && notas[0][0] !== punto) { notas.push([punto, d]); return; }
         const dir = (objetivo - m) === 0 ? (si(0.5) ? 1 : -1) : Math.sign(objetivo - m);
         m = clamp(paso(m, si(0.75) ? dir : -dir, e)); notas.push([m, d]);
       });
+      let pos = 0; notas.forEach(n => { if (pos % 1 && n[1] >= 1 && P !== 6) { n[2] = true; sinc++; } pos += n[1]; }); // síncopa: nota larga que entra a contratiempo
       ultimo = notas[notas.length - 1][0];
       out.push(...notas);
     });
-    s.melodia = out.map(([m, d]) => `${nom(m)}${Math.floor(m / 12) - 1}:${d}`).join(" ");
+    if (si_ === climaxSec && out.length) { const max = Math.max(...out.map(n => n[0])); const n = out.find(x => x[0] === max); n[2] = true; } // la nota más aguda, acentuada
+    s.melodia = out.map(([m, d, acc]) => `${acc ? "!" : ""}${nom(m)}${Math.floor(m / 12) - 1}:${d}`).join(" ");
   });
+  // ---- Dinámica y articulación por sección ----
+  const NIV = ["pp", "p", "mp", "mf", "f", "ff"];
+  const base = { tranquilo: 1, misterioso: 1, nostalgico: 2, alegre: 3, epico: 3, tenso: 3 }[caracter];
+  const artic = { alegre: "picado y liviano", tenso: "marcado, con acentos", epico: "amplio y sostenido", nostalgico: "ligado, un poco por detrás del tiempo", tranquilo: "ligado y suave", misterioso: "ligado, casi sin ataque" }[caracter];
+  secs.forEach((s, k) => {
+    const ultima = k === secs.length - 1;
+    let ini = base + (s.b ? 1 : 0) + (s.tr ? 1 : 0), fin = ini + (s.b ? 1 : 0);
+    if (ultima) fin = caracter === "epico" ? Math.min(5, ini + 2) : Math.max(0, ini - 1);
+    ini = Math.min(5, ini); fin = Math.min(5, Math.max(0, fin));
+    s.din = { ini: NIV[ini], fin: NIV[fin], artic };
+    s.dinTexto = `${NIV[ini]}${fin !== ini ? (fin > ini ? " → " : " ↘ ") + NIV[fin] : ""} · ${artic}. Cada frase crece hacia su tercer compás y se aquieta al cerrar.`;
+  });
+  if (sinc) usar("climax", "Acentos en síncopas y en la nota más aguda", "Notas marcadas con acento", "Las notas que entran a contratiempo y la cumbre de la melodía se tocan más fuerte para que la frase tenga relieve.");
+  usar("dinamica", "Dinámica por secciones", secs.map(s => `${s.n} ${s.din.ini}`).join(" · "), "La intensidad sube en la sección de contraste y vuelve a bajar (o estalla) al final, siguiendo la emoción elegida.");
   if (apoy) usar("apoyatura", "Apoyaturas", "Algunos tiempos fuertes de la melodía", "La nota de arriba del acorde cae en el tiempo fuerte y resuelve bajando: expresión sin cambiar la armonía.");
   usar("motivo", "Motivo rítmico repetido y variado", "Toda la melodía", `El mismo ritmo (${motivoR.join("-")} pulsos) vuelve en cada compás sobre notas distintas: unidad sin monotonía.`);
   usar("cardinales", "Puntos cardinales", "Primer tiempo de cada compás", "Cada compás arranca en una nota del acorde y el resto conecta esas notas por grado conjunto.");
@@ -268,7 +284,7 @@ function componerLocal(op) {
 
   return {
     titulo: elegir(titulos), idea, tonalidad: nombreTon, compas, tempo,
-    secciones: secs.map((s, k) => ({ nombre: s.n, acordes: s.ac.map(c => nombreAc(s.tr ? { ...c, r: c.r + s.tr, bajo: c.bajo !== undefined ? c.bajo + s.tr : undefined } : c)).join(" "), melodia: s.melodia, como_tocarla: comoTocar(s, k) })),
+    secciones: secs.map((s, k) => ({ nombre: s.n, acordes: s.ac.map(c => nombreAc(s.tr ? { ...c, r: c.r + s.tr, bajo: c.bajo !== undefined ? c.bajo + s.tr : undefined } : c)).join(" "), melodia: s.melodia, dinamica: s.dinTexto, din: s.din, como_tocarla: comoTocar(s, k) })),
     recursos: usados, como_seguir, ejercicio, local: true, caracter, estilo,
   };
 }
