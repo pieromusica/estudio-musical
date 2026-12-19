@@ -192,7 +192,8 @@ function spRepertorioHTML() {
   if (typeof SP_CATALOGO === "undefined") return "";
   const fuentes = [...new Set(SP_CATALOGO.map(x => x[3]))];
   const q = spNorm(SPR.q);
-  const res = SP_CATALOGO.filter(x => (!SPR.fuente || x[3] === SPR.fuente) && (!q || spNorm(x[0] + " " + x[1]).includes(q)));
+  const res = SP_CATALOGO.filter(x => (!SPR.fuente || x[3] === SPR.fuente) && (!q || spNorm(x[0] + " " + x[1]).includes(q)))
+    .map((x, i) => [x, cifDe(x) ? 0 : 1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(y => y[0]); // primero las que ya tienen acordes
   const con = SP_CATALOGO.filter(x => x[2]).length;
   const nCif = CIF.mapa ? SP_CATALOGO.filter(cifDe).length : 0;
   return `<div class="sec-head sp-rep-cab" id="spRepCab" style="margin-top:32px">${ic("chevron", 16)}Repertorio <span class="n">${SP_CATALOGO.length}</span></div>

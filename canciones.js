@@ -143,7 +143,7 @@ function leerCancion(texto) {
     if (mc) { meta.capo = +mc[2]; push({ t: "meta", txt: l.trim() }); i++; continue; }
     const mt = l.match(/^\s*(tono|tom|tonalidad|key)\s*:\s*(\S+)/i);
     if (mt) { meta.tono = mt[2]; push({ t: "meta", txt: l.trim() }); i++; continue; }
-    if (/^\s*(afinaci[oó]n|afina[cç][aã]o|tuning)\s*:/i.test(l)) { push({ t: "meta", txt: l.trim() }); i++; continue; }
+    if (/^\s*(afinaci[oó]n|afina[cç][aã]o|tuning|fuente)\s*:/i.test(l)) { push({ t: "meta", txt: l.trim() }); i++; continue; }
     // encabezados de sección
     const previa = out.length ? out[out.length - 1] : null;
     const bracket = l.match(/^\s*\[([^\]]+)\]\s*(.*)$/);

@@ -15,6 +15,7 @@ const GR_ESTILOS = {
   rock: { n: "Rock / pop", compas: "4/4", sub: 2, a: "x.X.x.X.", bpm: 110, d: "Bombo en 1 y 3; el tambor, que es el acento, en 2 y 4." },
   balada: { n: "Balada", compas: "4/4", sub: 2, a: "X...x...", bpm: 72, d: "Apoyos en 1 y 3. La voz suele entrar antes del 1 (anacrusa)." },
   bolero: { n: "Bolero", compas: "4/4", sub: 2, a: "X..xx.x.", bpm: 84, d: "Ritmo de bolero: 1, la «y» del 2, 3 y 4." },
+  chachacha: { n: "Chachachá", compas: "4/4", sub: 2, a: "X.x.x.xx", bpm: 116, d: "Uno, dos, tres y el «cha-cha» en el 4 y su «y» (güiro y cencerro)." },
   rumba: { n: "Rumba / pop latino", compas: "4/4", sub: 2, a: "X..x..x.", bpm: 100, d: "3-3-2: acentos en 1, en la «y» del 2 y en el 4 (rumba flamenca, pop latino)." },
   salsa32: { n: "Salsa (clave 3-2)", compas: "4/4", sub: 2, a: "X..X..X...X.X...", bpm: 190, d: "Clave de son 3-2 en dos compases. El bajo (tumbao) adelanta el acorde: suena en la «y» del 2 y en el 4." },
   salsa23: { n: "Salsa (clave 2-3)", compas: "4/4", sub: 2, a: "..X.X...X..X..X.", bpm: 190, d: "Clave de son 2-3 en dos compases. El bajo (tumbao) adelanta el acorde: suena en la «y» del 2 y en el 4." },
@@ -30,7 +31,7 @@ const GR_ESTILOS = {
   tango: { n: "Tango", compas: "4/4", sub: 2, a: "X.x.X.x.", bpm: 64, d: "Marcato en cuatro, con el 1 y el 3 más fuertes." },
   shuffle: { n: "Shuffle / blues", compas: "12/8", sub: 3, a: "x..X..x..X..", bpm: 90, d: "Tresillos con el acento en 2 y 4." },
 };
-const GR_ALIAS = { pop: "rock", "pop rock": "rock", rock: "rock", balada: "balada", bolero: "bolero", rumba: "rumba", "pop latino": "rumba", salsa: "salsa32", "salsa 3-2": "salsa32", "salsa 2-3": "salsa23", bossa: "bossa", "bossa nova": "bossa", samba: "bossa", swing: "swing", jazz: "swing", vals: "vals", zamba: "zamba", chacarera: "chacarera", gato: "gato", chamamé: "chamame", chamame: "chamame", huayno: "huayno", carnavalito: "huayno", milonga: "milonga", tango: "tango", shuffle: "shuffle", blues: "shuffle" };
+const GR_ALIAS = { pop: "rock", "pop rock": "rock", rock: "rock", balada: "balada", bolero: "bolero", chachachá: "chachacha", "cha-cha-chá": "chachacha", "bolero-cha": "chachacha", rumba: "rumba", "pop latino": "rumba", salsa: "salsa32", "salsa 3-2": "salsa32", "salsa 2-3": "salsa23", son: "salsa23", "son cubano": "salsa23", mambo: "salsa32", bossa: "bossa", "bossa nova": "bossa", samba: "bossa", swing: "swing", jazz: "swing", vals: "vals", zamba: "zamba", chacarera: "chacarera", gato: "gato", chamamé: "chamame", chamame: "chamame", huayno: "huayno", carnavalito: "huayno", milonga: "milonga", tango: "tango", shuffle: "shuffle", blues: "shuffle" };
 const grEstiloDe = s => { const k = String(s || "").toLowerCase().trim(); return GR_ALIAS[k] || (GR_ESTILOS[k] ? k : null); };
 
 // ---------------- Sílabas y acento de cada palabra ----------------
