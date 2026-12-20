@@ -181,7 +181,7 @@ function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "niveles", "registro", "cuentas"];
+const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "poesia", "lectura", "niveles", "registro", "cuentas"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -191,7 +191,7 @@ function irA(t) {
   if (t === "entrenar") t = db.ajustes.entrenar || "oido";
   if (ENTRENAR.includes(t)) db.ajustes.entrenar = t;
   if (t !== "partituras") pPausa();
-  if (t !== tab) { if (typeof cnParar === "function") cnParar(); Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
+  if (t !== tab) { if (typeof lecSalir === "function") lecSalir(); if (typeof poParar === "function") poParar(); if (typeof cnParar === "function") cnParar(); Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
   tab = t; marcarNav();
   window.scrollTo(0, 0); render();
 }
@@ -208,13 +208,13 @@ function cabeceraEntrenar(sub) {
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-ent]"); if (b && b.dataset.ent !== tab) irA(b.dataset.ent); });
 function render() {
-  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && (CN.vista === "ver" || CN.vista === "revisar" || (CN.vista === "nueva" && CN.orig))) || tab === "mapa" || tab === "cursos");
+  const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && (CN.vista === "ver" || CN.vista === "revisar" || (CN.vista === "nueva" && CN.orig))) || tab === "mapa" || tab === "cursos" || tab === "poesia" || (tab === "lectura" && LE.lector));
   v.dataset.vista = tab;
   if (!cuentaActiva()) return vistaEntrar(v);
   if (pideClaveMaestra()) return vistaClaveMaestra(v);
   if (tab === "cuentas" && !esMaestra()) tab = "hoy";
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, cursos: vistaCursos, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, cursos: vistaCursos, poesia: vistaPoesia, lectura: vistaLectura, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -326,6 +326,8 @@ function vistaHoy(v) {
     const [k, a, b] = x.dataset.hoy.split("|");
     if (k === "ritmo") irA("ritmo");
     if (k === "libro") { b ? abrirCap(a, b) : (L.libro = a, L.cap = null); irA("libros"); }
+    if (k === "poema") { PO.sub = "antologia"; PO.poema = a; PO.metrica = false; irA("poesia"); }
+    if (k === "lectura") { if (a) leAbrirLector(a); else { LE.sub = "inicio"; irA("lectura"); } }
     if (k === "acorde") { AC.modo = "buscar"; AC.raiz = +a; AC.tipo = b; AC.bajo = null; irA("acordes"); }
   });
   document.querySelectorAll("[data-inst]").forEach(x => x.onclick = () => { if (x.dataset.inst === r.instrumento) return; db.ajustes.instrumentoHoy = x.dataset.inst; rehacerRutina(); });
@@ -372,7 +374,10 @@ function masParaHoy() {
   return `
   <button class="lrow lrow-btn area-teoria" data-hoy="ritmo"><span class="hoy-ic">${ic("ritmo", 16)}</span><span class="t">Lectura rítmica <span class="mini muted">· ${esc(N.t)}, ejercicio ${R.num}</span></span><span class="tag"><span class="dot"></span>Teoría</span><span class="num">${mejorR !== undefined ? mejorR + "%" : "5 min"}</span></button>
   <button class="lrow lrow-btn area-${cap.area}" data-hoy="libro|${libro.id}|${cap.id}"><span class="hoy-ic">${ic("libros", 16)}</span><span class="t">${ult ? "Seguir leyendo" : "Empezar a leer"}: ${esc(cap.t)} <span class="mini muted">· ${esc(libro.titulo)}</span></span><span class="tag"><span class="dot"></span>${area(cap.area).nombre}</span><span class="num">15 min</span></button>
-  <button class="lrow lrow-btn area-armonia" data-hoy="acorde|${rz}|${tp}"><span class="hoy-ic">${ic("acordes", 16)}</span><span class="t">Acorde del día: ${nombreAc(rz, tp)} <span class="mini muted">· tocalo en 3 posiciones</span></span><span class="tag"><span class="dot"></span>Armonía</span><span class="num">5 min</span></button>`;
+  <button class="lrow lrow-btn area-armonia" data-hoy="acorde|${rz}|${tp}"><span class="hoy-ic">${ic("acordes", 16)}</span><span class="t">Acorde del día: ${nombreAc(rz, tp)} <span class="mini muted">· tocalo en 3 posiciones</span></span><span class="tag"><span class="dot"></span>Armonía</span><span class="num">5 min</span></button>
+  ${typeof poemaDelDia === "function" ? (() => { const p = poemaDelDia(), l = leActual(), m = leHoyMin(); return `
+  <button class="lrow lrow-btn area-letras" data-hoy="poema|${p.id}"><span class="hoy-ic">${ic("pluma", 16)}</span><span class="t">Poema del día: ${esc(p.titulo)} <span class="mini muted">· ${esc(p.autor)}</span></span><span class="tag"><span class="dot"></span>Letras</span><span class="num">3 min</span></button>
+  <button class="lrow lrow-btn area-letras" data-hoy="lectura|${l?.archivo ? l.id : ""}"><span class="hoy-ic">${ic("lectura", 16)}</span><span class="t">${l ? `Seguir leyendo: ${esc(l.titulo)}` : "Leer un rato"} <span class="mini muted">· ${m ? `${m} de ${leDb().meta.diaria} min hoy` : `${leDb().meta.diaria} min de lectura`}</span></span><span class="tag"><span class="dot"></span>Letras</span><span class="num">${Math.max(0, leDb().meta.diaria - m)} min</span></button>`; })() : ""}`;
 }
 async function rehacerRutina() {
   const r = db.rutinaHoy; const empezada = r && r.bloques.some(b => b.completado || b.restante !== null);

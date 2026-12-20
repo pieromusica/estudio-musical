@@ -55,4 +55,4 @@ Personalidad: **editorial, cálida, sofisticada**. Un cuaderno de estudio con pa
 - **Referente del día (Hoy):** tarjeta con retrato a la izquierda, etiqueta "Referente del día", nombre en serif y una cita.
 - **Diagramas** (acordes, diapasón, teclado): líneas grises, puntos negros, la fundamental en carmín.
 - **Vacíos:** recuadro punteado con ícono, título y qué hacer.
-- **Excepción:** la Cascada usa fondo oscuro, sólo dentro de su lienzo.
+- **Excepción:** la Cascada usa fondo oscuro, sólo dentro de su lienzo; el lector de Lectura ofrece tema Noche y Sepia sólo dentro de la página de lectura.
