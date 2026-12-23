@@ -54,5 +54,6 @@ Personalidad: **editorial, cálida, sofisticada**. Un cuaderno de estudio con pa
 - **Retratos (Referentes):** se piden a Wikipedia (`pageimages`, sólo imágenes libres de Wikimedia Commons), se guardan en el dispositivo (`estudio-musical-fotos`) y llevan enlace "Foto: Wikimedia Commons" al archivo. Sin foto, iniciales.
 - **Referente del día (Hoy):** tarjeta con retrato a la izquierda, etiqueta "Referente del día", nombre en serif y una cita.
 - **Diagramas** (acordes, diapasón, teclado): líneas grises, puntos negros, la fundamental en carmín.
+- **Formularios de ingreso:** una columna de hasta 400 px, rótulo arriba de cada campo, foco con borde carmín, un solo botón primario a todo el ancho y las otras opciones abajo en gris. El error va entre los campos y el botón, en una línea, y dice qué hacer.
 - **Vacíos:** recuadro punteado con ícono, título y qué hacer.
 - **Excepción:** la Cascada usa fondo oscuro, sólo dentro de su lienzo; el lector de Lectura ofrece tema Noche y Sepia sólo dentro de la página de lectura.

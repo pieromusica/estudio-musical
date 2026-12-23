@@ -309,7 +309,7 @@ async function completarBloque(saltar = false) {
 // =====================================================================
 let tab = "hoy";
 const ENTRENAR = ["oido", "ritmo"];
-const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "poesia", "lectura", "niveles", "registro", "cuentas"];
+const EN_MAS = ["asistente", "componer", "mapa", "cursos", "canciones", "acordes", "referentes", "bocetos", "poesia", "lectura", "niveles", "registro", "cuentas", "perfil"];
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => b.dataset.tab === "mas" ? abrirMas() : irA(b.dataset.tab));
 function abrirMas() { const s = $("#sheetMas"); s.hidden = false; requestAnimationFrame(() => s.classList.add("abierto")); }
 function cerrarMas() { const s = $("#sheetMas"); s.classList.remove("abierto"); setTimeout(() => s.hidden = true, 180); }
@@ -338,11 +338,10 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-en
 function render() {
   const v = $("#view"); v.classList.toggle("wide", tab === "partituras" || (tab === "libros" && L.lector) || (tab === "canciones" && (CN.vista === "ver" || CN.vista === "revisar" || (CN.vista === "nueva" && CN.orig))) || tab === "mapa" || tab === "cursos" || tab === "poesia" || (tab === "lectura" && LE.lector));
   v.dataset.vista = tab;
-  if (!cuentaActiva()) return vistaEntrar(v);
-  if (pideClaveMaestra()) return vistaClaveMaestra(v);
-  if (tab === "cuentas" && !esMaestra()) tab = "hoy";
+  if (!cuentaActiva() || tab === "ingreso") return vistaIngreso(v);
+  if (tab === "cuentas" && !esAdmin()) tab = "hoy";
   if (!db.ajustes.configurado) { v.innerHTML = vistaBienvenida(); enlazarBienvenida(); return; }
-  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, cursos: vistaCursos, poesia: vistaPoesia, lectura: vistaLectura, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas })[tab](v);
+  ({ hoy: vistaHoy, niveles: vistaNiveles, oido: vistaOido, ritmo: vistaRitmo, partituras: vistaPartituras, libros: vistaLibros, acordes: vistaAcordes, canciones: vistaCanciones, referentes: vistaReferentes, asistente: vistaAsistente, componer: vistaComponer, mapa: vistaMapa, cursos: vistaCursos, poesia: vistaPoesia, lectura: vistaLectura, bocetos: vistaBocetos, registro: vistaRegistro, cuentas: vistaCuentas, perfil: vistaPerfil })[tab](v);
 }
 
 // ---------------- Bienvenida / diagnóstico ----------------
@@ -389,7 +388,7 @@ function vistaHoy(v) {
   const listos = r.bloques.map((x, i) => [x, i]).filter(([, i]) => i < r.idx);
   v.innerHTML = `
   <h1>${saludo}</h1>
-  <p class="lead">${hechos} de ${r.bloques.length} bloques · ${minHoy} min hoy${minHoy >= MINIMO_RACHA ? " · la racha está a salvo" : ` · ${MINIMO_RACHA} min mantienen la racha`}</p>
+  <p class="lead">${hechos} de ${r.bloques.length} bloques · ${minHoy} min hoy${minHoy >= MINIMO_RACHA ? " · la racha está a salvo" : ` · ${MINIMO_RACHA} min mantienen la racha`}</p>${avisoCuenta()}
   <div class="row" style="align-items:flex-end">
     <div class="seg grow">${["piano","guitarra","bajo","produccion"].map(i => `<button data-inst="${i}" class="${i === r.instrumento ? "on" : ""}">${nombreInst(i)}</button>`).join("")}</div>
     <select id="hMin" style="width:auto">${[20,30,45,60].map(m => `<option value="${m}" ${m === r.minutos ? "selected" : ""}>${m} min</option>`).join("")}</select>
@@ -772,7 +771,7 @@ function vistaRegistro(v) {
       ${s.notas ? `<span class="small">${esc(s.notas)}</span>` : ""}</span>
     <span class="num">${s.minutos} min</span></div>`).join("")}</div>` : `<div class="empty">${ic("registro", 26)}<b>Todavía no hay sesiones</b><p>Arrancá hoy con la rutina: cada bloque, capítulo de libro o ejercicio de ritmo queda anotado acá.</p></div>`}
   <h2>Tus datos</h2>
-  <div class="card"><p class="small muted">${nubeLista() ? `Tu cuenta se guarda en la nube: entrando con el nombre "${esc(cuentaActiva()?.nombre || "")}" la ves desde cualquier celu o compu. También podés exportar una copia.` : "Todo se guarda en este dispositivo. Para pasar tu progreso del celu a la compu, exportá y después importá el archivo."}</p>
+  <div class="card"><p class="small muted">${nubeLista() ? `Tu cuenta se guarda en la nube: ${cuentaActiva()?.uid ? "ingresando con tu email" : "al pasarla a email"} la ves desde cualquier celu o compu. También podés exportar una copia.` : "Todo se guarda en este dispositivo. Para pasar tu progreso del celu a la compu, exportá y después importá el archivo."}</p>
     <div class="row"><button class="btn" id="rExport">${ic("bajar")}Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">${ic("subir")}Importar<input type="file" id="rImport" accept="application/json" hidden></label>
     <button class="btn ghost" id="rPrevia" hidden>${ic("repetir")}Volver a la copia</button>
     <span class="grow"></span><button class="btn sm bad" id="rReset">Empezar de cero</button></div></div>`;
@@ -816,7 +815,7 @@ $("#logo").innerHTML = ic("logo", 17);
 { const f = new Date().toLocaleDateString("es-AR", innerWidth < 600 ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" }); $("#topTitle").textContent = f[0].toUpperCase() + f.slice(1); }
 $("#asisBtn").onclick = () => abrirAsistente();
 $("#avisosBtn").onclick = () => rpVer();
-$("#cuentaBtn").onclick = async () => await confirmar("¿Cambiar de cuenta?", "Tu progreso queda guardado.", { ok: "Cambiar" }) && salirDeCuenta();
+$("#cuentaBtn").onclick = () => irA("perfil");
 pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); render(); reconectarMIDI(); bajarCuenta();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

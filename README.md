@@ -33,7 +33,11 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones)
 - `content.js`: todo el plan de estudio (objetivos y ejercicios). Es el archivo a editar para cambiar contenidos.
 - `audio.js`: síntesis de sonido, metrónomo y lectura de cifrados.
 - `app.js`: datos, rutina, navegación y pantallas de Hoy, Niveles, Oído, Bocetos y Registro.
-- `cuentas.js`: cuentas, sincronización con la nube y panel del profesor.
+- `sesion.js`: ingreso con email y contraseña (Firebase Authentication por REST).
+- `cuentas.js`: cuenta activa y sincronización con la nube (Firestore por REST).
+- `ingreso.js`, `perfil.js`, `administracion.js`: pantallas de ingreso, «Tu cuenta» y el panel Cuentas.
+- `cuenta-anterior.js`: cuentas viejas por nombre y cómo pasan a email. Se quita cuando la base anterior esté cerrada y pasada.
+- `firebase/`: reglas de acceso a la nube. `firestore.rules` son las definitivas; `firestore-transicion.rules` deja abierta la base anterior mientras se pasa la cuenta. Se publican a mano en la consola de Firebase.
 - `entrada.js`: teclado MIDI (Web MIDI) y teclado de la compu.
 - `cascada.js`: animación de notas que caen y partículas.
 - `libros-datos.js`: contenido de los libros (resúmenes, ejemplos, ejercicios, preguntas). Para sumar un libro se agrega un objeto a `LIBROS`.
@@ -50,11 +54,24 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones)
 - `DESIGN.md`: sistema de diseño.
 
 ## Datos
-- Cada cuenta es un solo conjunto de datos: se guarda en el navegador (localStorage) y se copia a la nube (Firestore, colección `cuentas`). Los PDF, libros y videos quedan sólo en el dispositivo.
+- Cada cuenta es un solo conjunto de datos: se guarda en el navegador (localStorage) y se copia a la nube (Firestore, documento `datos/{uid}`). Los PDF, libros y videos quedan sólo en el dispositivo.
+- **Quién puede ver qué** lo deciden las reglas del servidor, no la app:
+
+| Colección | Qué tiene | Quién lee | Quién escribe |
+|---|---|---|---|
+| `datos/{uid}` | todo el progreso | su dueño | su dueño (el administrador sólo puede borrar el de una cuenta de baja) |
+| `perfiles/{uid}` | nombre y última actividad | su dueño y el administrador | su dueño |
+| `permisos/{uid}` | `admin` y `profesor` (true o false) | su dueño | nadie desde la app: se cambia en la consola |
+| `bajas/{uid}` | cuentas suspendidas | su dueño y el administrador | el administrador |
+| `cuentas/{nombre}` | la base anterior, sin contraseña | nadie, una vez publicadas las reglas definitivas | nadie |
+
+- Hace falta tener el email confirmado para leer o guardar en la nube. La contraseña va directo a Firebase y no se guarda en el dispositivo; queda una credencial que renueva el ingreso (`estudio-musical-sesion`).
+- La clave de Claude, el chat del asistente y las composiciones viven sólo en cada dispositivo, separados por cuenta.
+- **Paso de una cuenta anterior:** se copia, se vuelve a leer de la nube y se compara. Hasta aceptar, el documento nuevo queda con `paso: "copiando"` y se sigue usando la anterior, que nunca se modifica.
 - Todo lo que llega de la nube, de un archivo o del propio dispositivo pasa por `prepararDatos` (en `app.js`), que revisa la estructura y limpia los valores. Un campo nuevo que sea número o identificador se agrega a `CAMPOS_NUMERO` o `CAMPOS_INTERNOS`. Los textos se muestran siempre con `esc()`.
 - Si una cuenta no se puede leer, no se pisa: se avisa y no se sube nada hasta poder leerla.
 - Con el temporizador en marcha se guarda sólo en el dispositivo. A la nube se sube al pausar, al terminar cada bloque o al salir de la app.
-- **Límite conocido:** se entra escribiendo el nombre, sin contraseña, y la clave del profesor sólo la controla el navegador. Las cuentas reales con permisos llegan en la etapa 2 de la versión 2.0.
+- **Límite conocido:** si se usan dos dispositivos a la vez, el último que guarda pisa al otro. Se resuelve en la etapa 3 de la versión 2.0 (guardado por registro).
 
 ## Pruebas
 Con [Node](https://nodejs.org) y Playwright instalados (`npm i -g playwright && npx playwright install chromium`):
@@ -66,3 +83,11 @@ NODE_PATH=$(npm root -g) node pruebas/correr.js --respaldo copia.json   # ademá
 ```
 
 Recorren las 17 pantallas y los flujos principales en celular (390 px) y computadora (1366 px), y repiten los errores ya corregidos para que no vuelvan. Usan una nube falsa en memoria y el navegador no tiene salida a internet, así que no pueden tocar cuentas reales. Los respaldos tienen datos personales: nunca se guardan en este repositorio, que es público.
+
+Las cuentas se prueban además contra los emuladores oficiales de Firebase, con las reglas de verdad (necesitan Java y `npm i -g firebase-tools`; usan el proyecto inventado `demo-estudio`):
+
+```
+cd firebase && firebase emulators:start --only auth,firestore --project demo-estudio
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node pruebas/reglas.js
+NODE_PATH=$(npm root -g) node pruebas/correr.js --emulador
+```

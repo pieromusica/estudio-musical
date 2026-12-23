@@ -1,0 +1,69 @@
+rules_version = '2';
+// Reglas de Estudio Musical. Se revisan en los servidores de Firebase en cada pedido,
+// así que no dependen de lo que haga el navegador. Se publican a mano en la consola:
+// Firestore > Rules > pegar todo este texto > Publish. Pruebas: pruebas/reglas.js
+service cloud.firestore {
+  match /databases/{base}/documents {
+
+    // Con sesión iniciada y el email confirmado
+    function ingreso() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function esDueno(uid) {
+      return ingreso() && request.auth.uid == uid;
+    }
+    function deBaja(uid) {
+      return exists(/databases/$(base)/documents/bajas/$(uid));
+    }
+    // El permiso de administrador se da sólo desde la consola de Firebase
+    function esAdmin() {
+      return ingreso() && get(/databases/$(base)/documents/permisos/$(request.auth.uid)).data.get('admin', false) == true;
+    }
+    function nombreValido(n) {
+      return n is string && n.size() > 0 && n.size() <= 80;
+    }
+
+    // Nombre visible y última actividad. No tiene emails.
+    match /perfiles/{uid} {
+      allow get: if esDueno(uid) || esAdmin();
+      allow list: if esAdmin();
+      allow create, update: if esDueno(uid) && !deBaja(uid)
+        && request.resource.data.keys().hasOnly(['nombre', 'actualizado'])
+        && nombreValido(request.resource.data.nombre)
+        && request.resource.data.actualizado is timestamp;
+      allow delete: if esAdmin() && deBaja(uid);
+    }
+
+    // Todo el progreso de una persona. Ni el administrador lo puede leer desde la app.
+    match /datos/{uid} {
+      allow get: if esDueno(uid) && !deBaja(uid);
+      allow create, update: if esDueno(uid) && !deBaja(uid)
+        && request.resource.data.keys().hasOnly(['datos', 'actualizado', 'origen', 'paso', 'pasada'])
+        && request.resource.data.datos is string
+        && request.resource.data.actualizado is timestamp;
+      allow delete: if esAdmin() && deBaja(uid);
+    }
+
+    // Campos admin y profesor (true o false). Nadie los cambia desde la app.
+    match /permisos/{uid} {
+      allow get: if esDueno(uid);
+    }
+
+    // Cuentas suspendidas por el administrador
+    match /bajas/{uid} {
+      allow get: if esDueno(uid) || esAdmin();
+      allow list: if esAdmin();
+      allow create, update: if esAdmin() && uid != request.auth.uid
+        && request.resource.data.keys().hasOnly(['nombre', 'fecha'])
+        && nombreValido(request.resource.data.nombre)
+        && request.resource.data.fecha is timestamp;
+      allow delete: if esAdmin();
+    }
+
+    // SÓLO MIENTRAS SE PASA LA CUENTA ANTERIOR: la base sin contraseña sigue abierta, igual que antes.
+    // Al terminar el paso se publica firestore.rules, que no tiene este bloque.
+    match /cuentas/{id} {
+      allow read, write: if true;
+    }
+  }
+}
