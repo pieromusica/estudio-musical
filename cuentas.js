@@ -5,11 +5,16 @@
 //  por cuenta. Cualquiera que escriba un nombre entra a esa cuenta.
 // =====================================================================
 const NUBE = { projectId: "estudio-musical-2fad9", apiKey: "AIzaSyAOAlX00AnrT98SjRf9L8wT2uUvr3QO1Zk" }; // identificadores públicos del proyecto Firebase (no son secretos)
-const CLAVE_CUENTA = "estudio-musical-cuenta"; // { id, nombre, subido, cambios }
+const CLAVE_CUENTA = "estudio-musical-cuenta"; // { id, nombre, subido, cambios, recuperar }. Con recuperar no se sube nada hasta poder leer la cuenta de la nube, y gana la nube
+const CLAVE_RESERVA = "estudio-musical-reserva"; // lugar apartado: con el dispositivo lleno, igual se puede anotar el estado de la cuenta
 const nubeLista = () => !!(NUBE.projectId && NUBE.apiKey);
 const idCuenta = n => n.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 60);
 function cuentaActiva() { try { return JSON.parse(localStorage.getItem(CLAVE_CUENTA)); } catch (e) { return null; } }
-function fijarCuenta(c) { c ? localStorage.setItem(CLAVE_CUENTA, JSON.stringify(c)) : localStorage.removeItem(CLAVE_CUENTA); }
+function fijarCuenta(c) {
+  if (!c) return localStorage.removeItem(CLAVE_CUENTA);
+  try { localStorage.setItem(CLAVE_CUENTA, JSON.stringify(c)); if (!localStorage.getItem(CLAVE_RESERVA)) localStorage.setItem(CLAVE_RESERVA, "·".repeat(1000)); }
+  catch (e) { try { localStorage.removeItem(CLAVE_RESERVA); localStorage.setItem(CLAVE_CUENTA, JSON.stringify(c)); } catch (e2) { /* ni con la reserva: guardarLocal ya avisó */ } }
+}
 const CUENTA = { estado: "local", lista: null, sincronizado: false, pendiente: false }; // estado: local | subiendo | ok | error
 
 // ---------------- Firestore (REST) ----------------
@@ -18,8 +23,9 @@ async function nubeLeer(id) {
   const r = await fetch(`${baseNube()}/${id}?key=${NUBE.apiKey}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Nube ${r.status}`);
-  const f = (await r.json()).fields || {};
-  return { nombre: f.nombre?.stringValue, actualizado: f.actualizado?.timestampValue, datos: JSON.parse(f.datos?.stringValue || "null") };
+  const f = (await r.json()).fields || {}; let datos = null, ilegible = false;
+  if (f.datos?.stringValue && f.datos.stringValue !== "null") { try { datos = prepararDatos(JSON.parse(f.datos.stringValue)); } catch (e) {} ilegible = !datos; }
+  return { nombre: f.nombre?.stringValue, actualizado: f.actualizado?.timestampValue, datos, ilegible };
 }
 async function nubeEscribir(id, nombre, datos, keepalive = false) {
   const cuerpo = JSON.stringify({ fields: { nombre: { stringValue: nombre }, actualizado: { timestampValue: new Date().toISOString() }, datos: { stringValue: JSON.stringify(datos) } } });
@@ -44,17 +50,18 @@ function conLoLocal(remoto, local) {
 
 // ---------------- Sincronización ----------------
 let tSubir = null;
-function marcarCambios() {
+// Con subir = false sólo anota que hay algo para subir (lo usa el temporizador, para no gastar la nube a cada rato)
+function marcarCambios(subir = true) {
   const c = cuentaActiva(); if (!c) return;
   if (!CUENTA.sincronizado && nubeLista()) { CUENTA.pendiente = true; return; } // hasta comparar con la nube, no pisarla
   if (!c.cambios) { c.cambios = true; fijarCuenta(c); }
-  if (!nubeLista()) return;
+  if (!nubeLista() || !subir) return;
   clearTimeout(tSubir); tSubir = setTimeout(subirCuenta, 4000);
 }
 async function subirCuenta(keepalive = false) {
-  const c = cuentaActiva(); if (!c || !nubeLista() || !c.cambios || !db.ajustes?.configurado) return; // cuentas a medio crear no se suben
+  const c = cuentaActiva(); if (!c || !nubeLista() || !c.cambios || c.recuperar || !db.ajustes?.configurado) return; // cuentas a medio crear o a medio recuperar no se suben
   clearTimeout(tSubir); pintarCuenta("subiendo");
-  try { await nubeEscribir(c.id, c.nombre, paraSubir(db), keepalive); const c2 = cuentaActiva(); if (c2?.id === c.id) { c2.cambios = false; c2.subido = new Date().toISOString(); fijarCuenta(c2); } pintarCuenta("ok"); }
+  try { await nubeEscribir(c.id, c.nombre, paraSubir(db), keepalive); const c2 = cuentaActiva(); if (c2?.id === c.id) { c2.cambios = false; c2.subido = localAlDia ? new Date().toISOString() : null; fijarCuenta(c2); } pintarCuenta("ok"); }
   catch (e) { pintarCuenta("error"); }
 }
 // Al abrir la app: si en la nube hay algo más nuevo y acá no hay cambios sin subir, se trae
@@ -62,11 +69,18 @@ async function bajarCuenta() {
   const c = cuentaActiva(); if (!c || !nubeLista() || T.corriendo) { CUENTA.sincronizado = true; return; }
   const fin = () => { CUENTA.sincronizado = true; if (CUENTA.pendiente) { CUENTA.pendiente = false; marcarCambios(); } };
   try { if (estaDeBaja(c.id, await adminLeer(true))) { CUENTA.sincronizado = true; fijarCuenta(null); pintarCuenta(); render(); return toast("Esta cuenta fue dada de baja por el profesor"); } } catch (e) {}
-  if (c.cambios) { fin(); return subirCuenta(); }
   try {
     const r = await nubeLeer(c.id);
+    if (r?.ilegible) {
+      fijarCuenta({ ...cuentaActiva(), recuperar: true }); CUENTA.sincronizado = true; pintarCuenta("error");
+      if (!c.recuperar) avisar("No puedo leer tu cuenta de la nube", "Lo que hagas queda en este dispositivo, pero no se sube para no pisar lo que hay guardado. Recargá la página y, si sigue igual, avisale al profesor.");
+      return;
+    }
+    if (c.cambios && !c.recuperar) { fin(); return subirCuenta(); }
+    const recuperar = c.recuperar; delete c.recuperar;
     if (!r || !r.datos) { c.cambios = true; fijarCuenta(c); fin(); return subirCuenta(); }
-    if (!c.subido || r.actualizado > c.subido) { db = conLoLocal(r.datos, db); localStorage.setItem(claveLocal(), JSON.stringify(db)); c.subido = r.actualizado; fijarCuenta(c); CUENTA.pendiente = false; pintarRacha(); render(); }
+    if (recuperar && c.cambios) await guardarPrevia().catch(() => {}); // lo hecho mientras tanto queda para volver desde Registro
+    if (recuperar || !c.subido || r.actualizado > c.subido) { db = conLoLocal(r.datos, db); c.subido = guardarLocal() ? r.actualizado : null; c.cambios = false; fijarCuenta(c); CUENTA.pendiente = false; pintarRacha(); render(); }
     pintarCuenta("ok"); fin();
   } catch (e) { pintarCuenta("error"); fin(); }
 }
@@ -84,7 +98,8 @@ async function entrarComo(nombre) {
     try { if (estaDeBaja(id, await adminLeer(true))) return toast("Esa cuenta fue dada de baja por el profesor"); remoto = await nubeLeer(id); }
     catch (e) { return toast("No pude conectarme. Probá de nuevo."); }
   }
-  const local = (() => { try { return JSON.parse(localStorage.getItem(`${CLAVE}:${id}`)); } catch (e) { return null; } })();
+  if (remoto?.ilegible) return avisar("No puedo leer esa cuenta", "Los datos guardados están dañados o son de una versión más nueva de la app. No se cambió nada. Recargá la página y, si sigue igual, avisale al profesor.");
+  const local = (() => { try { return prepararDatos(JSON.parse(localStorage.getItem(`${CLAVE}:${id}`))); } catch (e) { return null; } })();
   let datos = remoto?.datos ? conLoLocal(remoto.datos, local) : local;
   const sinDueño = !cuentaActiva() && db.ajustes?.configurado && !localStorage.getItem(`${CLAVE}:migrado`);
   if (!datos && sinDueño && await confirmar(`¿Pasar tu progreso a la cuenta "${nombre}"?`, "Es el que ya tenés en este dispositivo.", { ok: "Pasarlo", cancelar: "Empezar de cero" })) { datos = db; localStorage.setItem(`${CLAVE}:migrado`, "1"); }
@@ -94,7 +109,8 @@ async function entrarComo(nombre) {
   fijarCuenta({ id, nombre: remoto?.nombre || nombre, subido: remoto?.actualizado || null, cambios: !remoto });
   db = datos; db.libros ||= {}; db.ajustes ||= {}; O.nivel = null; editando = null; RT.res = null; cnParar(); CN.vista = "lista"; CN.id = null; AS.hist = null;
   CUENTA.sincronizado = true; CUENTA.pendiente = false;
-  localStorage.setItem(claveLocal(), JSON.stringify(db)); pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); tab = "hoy"; marcarNav(); window.scrollTo(0, 0); render();
+  if (!guardarLocal()) fijarCuenta({ ...cuentaActiva(), subido: null }); // no entró: la próxima vez se vuelve a bajar
+  pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); tab = "hoy"; marcarNav(); window.scrollTo(0, 0); render();
   if (nubeLista() && !remoto && db.ajustes.configurado) subirCuenta();
 }
 async function salirDeCuenta() {

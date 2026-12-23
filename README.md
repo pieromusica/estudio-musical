@@ -1,15 +1,15 @@
-# Estudio Musical · versión 1
+# Estudio Musical
 
-App web instalable (PWA) para retomar el estudio: rutina diaria, niveles por área, oído, lectura rítmica, partituras, libros, buscador de acordes, bocetos y registro.
+App web instalable (PWA) para estudiar, practicar, componer y registrar el avance. Está publicada en https://pieromusica.github.io/estudio-musical/ y se está llevando de a etapas a la versión 2.0.
 
-La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras), **Estudiar** (Libros, Acordes, Bocetos) y **Progreso** (Niveles, Registro). En el celu la barra inferior muestra Hoy, Entrenar, Partituras, Libros y "Más".
+La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones), **Estudiar** (Asistente, Libros, Cursos, Mapa mental, Componer, Referentes, Acordes, Bocetos), **Letras** (Poesía, Lectura) y **Progreso** (Niveles, Registro). En el celu la barra inferior muestra Hoy, Entrenar, Partituras, Libros y "Más".
 
 ## Cómo abrirla
 - **En la compu, ya:** doble clic en `index.html`. Funciona todo menos la instalación offline.
 - **Para instalarla en el celu y la compu** hay que servirla desde una dirección https (por ejemplo GitHub Pages, Netlify o Vercel). Después, en el navegador: menú → "Instalar app" / "Agregar a pantalla de inicio".
 
 ## Qué hay
-- **Hoy:** rutina generada según tu nivel en cada área y el instrumento del día (piano, guitarra, bajo o producción), con temporizador, metrónomo, tareas y práctica libre.
+- **Hoy:** rutina generada según tu nivel en cada área y el instrumento del día (piano, guitarra, bajo o producción), con temporizador, metrónomo, tareas y práctica libre. Los bloques suman exactamente el tiempo elegido. «Listo» anota el tiempo real: el del temporizador o, si no se usó, los minutos que escribas. El punto de nivel se suma si practicaste al menos la mitad del bloque.
 - **Niveles:** 6 escalones por área (Reactivación → Aplicación). Se sube con 6 bloques practicados y confirmando los objetivos. Ningún área puede pasar más de un nivel a la más baja. Oído además exige 80% en los últimos 20 ejercicios.
 - **Más para hoy:** debajo de la rutina, accesos al ejercicio de ritmo que toca, al capítulo de libro que sigue y a un acorde del día.
 - **Entrenar → Ritmo:** lectura rítmica en 9 niveles (negras y blancas, corcheas, silencios, semicorcheas, ligaduras, contratiempo, síncopa, puntillo y tresillos, 6/8), en 2/4, 3/4 y 4/4, con ejercicios de 8 compases que se generan sin fin. Se escucha, se toca encima (pantalla, barra espaciadora o teclado MIDI) y la app colorea cada nota según lo justa que fue, con porcentaje y tendencia a adelantarse o atrasarse. Tiene calibración de demora para parlantes Bluetooth. Superar un ejercicio con 85% suma a Teoría.
@@ -22,12 +22,18 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras), **Estudia
 - **Modo práctica:** la reproducción espera a que toques las notas de tu mano (derecha, izquierda o las dos) y cuenta aciertos y errores; la otra mano la toca la app.
 - **Cascada:** vista oscura con notas que caen como cristales hacia el teclado, brillo y partículas al sonar; lo que tocás sube desde las teclas. Funciona también sin partitura ("Tocar libre") y a pantalla completa.
 - **Bocetos:** progresión de acordes que se puede escuchar (acepta C, Am7, Bbmaj7, G7b9, Dm7b5, C/E y también Do, Lam, Solb), análisis por grados, notas y letra.
-- **Registro:** racha (mínimo 10 min por día), calendario de 12 semanas, minutos por área, notas de cada sesión, exportar/importar copia.
+- **Canciones:** cifrados propios y de los cancioneros, con tonalidad, funciones, transporte, grilla de tempo, letra traducida al lado y Spotify.
+- **Asistente:** preguntas de música y búsqueda de canciones. Usa la clave de Claude de cada persona, guardada sólo en su dispositivo.
+- **Cursos:** videos de cursos desde una carpeta de la computadora, con avance y notas.
+- **Mapa mental, Componer y Referentes:** mapa de la teoría, asistente de composición con los libros (no necesita clave) y compositores con sus obras.
+- **Letras:** Poesía (métrica en castellano, formas, antología) y Lectura (libros, citas, tiempo de lectura y lector .epub).
+- **Registro:** racha (mínimo 10 min por día), calendario de 12 semanas, minutos por área, notas de cada sesión, exportar e importar una copia. Al importar se revisa el archivo antes de cambiar nada y lo que había queda guardado para volver atrás.
 
 ## Archivos
 - `content.js`: todo el plan de estudio (objetivos y ejercicios). Es el archivo a editar para cambiar contenidos.
 - `audio.js`: síntesis de sonido, metrónomo y lectura de cifrados.
-- `app.js`: pantallas y datos.
+- `app.js`: datos, rutina, navegación y pantallas de Hoy, Niveles, Oído, Bocetos y Registro.
+- `cuentas.js`: cuentas, sincronización con la nube y panel del profesor.
 - `entrada.js`: teclado MIDI (Web MIDI) y teclado de la compu.
 - `cascada.js`: animación de notas que caen y partículas.
 - `libros-datos.js`: contenido de los libros (resúmenes, ejemplos, ejercicios, preguntas). Para sumar un libro se agrega un objeto a `LIBROS`.
@@ -35,7 +41,28 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras), **Estudia
 - `ritmo.js`: generador de ejercicios rítmicos, partitura de una línea y puntaje.
 - `acordes.js`: buscador de acordes y "¿Qué acorde es?".
 - `partituras.js`: lector de MIDI/MusicXML, reproductor y explicación gráfica. La partitura se dibuja con OpenSheetMusicDisplay (`lib/`, licencia BSD-3). Los PDF se muestran con pdf.js (`lib/`, licencia Apache 2.0).
+- `canciones.js`, `grilla.js`, `traduccion.js`, `revisar.js`, `spotify.js`, `armonias-datos.js`: Canciones.
+- `asistente.js`, `compositor.js`, `componer.js`, `arreglo.js`, `mapa.js`: asistente, composición y mapa.
+- `cursos.js`, `biblioteca.js`, `referentes.js` (con sus archivos `-datos`): cursos, biblioteca y referentes.
+- `poesia.js`, `metrica.js`, `lectura.js`: Letras.
+- `sw.js`: lista de archivos para usar la app sin conexión. Al agregar un archivo o publicar cambios hay que actualizarla y subir el número de `CACHE`.
+- `pruebas/`: pruebas automáticas (ver abajo). No forman parte de la app.
 - `DESIGN.md`: sistema de diseño.
 
-## Datos y futuro modo profesor
-Se guardan en el navegador del dispositivo (localStorage). El modelo ya tiene `usuarios` con `rol` y `profesorId`, progreso y sesiones por `usuarioId`, y tareas con `asignadaA` / `asignadaPor`, para que más adelante un profesor pueda asignar tareas sin rehacer la estructura. Para sincronizar entre dispositivos hoy: Registro → Exportar / Importar.
+## Datos
+- Cada cuenta es un solo conjunto de datos: se guarda en el navegador (localStorage) y se copia a la nube (Firestore, colección `cuentas`). Los PDF, libros y videos quedan sólo en el dispositivo.
+- Todo lo que llega de la nube, de un archivo o del propio dispositivo pasa por `prepararDatos` (en `app.js`), que revisa la estructura y limpia los valores. Un campo nuevo que sea número o identificador se agrega a `CAMPOS_NUMERO` o `CAMPOS_INTERNOS`. Los textos se muestran siempre con `esc()`.
+- Si una cuenta no se puede leer, no se pisa: se avisa y no se sube nada hasta poder leerla.
+- Con el temporizador en marcha se guarda sólo en el dispositivo. A la nube se sube al pausar, al terminar cada bloque o al salir de la app.
+- **Límite conocido:** se entra escribiendo el nombre, sin contraseña, y la clave del profesor sólo la controla el navegador. Las cuentas reales con permisos llegan en la etapa 2 de la versión 2.0.
+
+## Pruebas
+Con [Node](https://nodejs.org) y Playwright instalados (`npm i -g playwright && npx playwright install chromium`):
+
+```
+NODE_PATH=$(npm root -g) node pruebas/correr.js            # todo, en menos de un minuto
+NODE_PATH=$(npm root -g) node pruebas/correr.js rutina     # sólo los casos con "rutina" en el nombre
+NODE_PATH=$(npm root -g) node pruebas/correr.js --respaldo copia.json   # además, restaura un respaldo
+```
+
+Recorren las 17 pantallas y los flujos principales en celular (390 px) y computadora (1366 px), y repiten los errores ya corregidos para que no vuelvan. Usan una nube falsa en memoria y el navegador no tiene salida a internet, así que no pueden tocar cuentas reales. Los respaldos tienen datos personales: nunca se guardan en este repositorio, que es público.
