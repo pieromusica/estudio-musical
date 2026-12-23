@@ -12,6 +12,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const area = id => AREAS.find(a => a.id === id);
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const MINIMO_RACHA = 10; // minutos por día para contar en la racha
+const ANIMOS = ["Costó", "Normal", "Bien", "Muy bien"];
+const ESTADOS = { idea: "Idea", desarrollo: "En desarrollo", terminado: "Terminado" };
 
 // ---------------- Modelo de datos ----------------
 function dbVacia() {
@@ -33,16 +35,106 @@ function dbVacia() {
     ajustes: { minutosRutina: 30, instrumentoHoy: "piano", bpm: 70, configurado: false },
   };
 }
+
+// ---------------- Datos que llegan de afuera ----------------
+// Todo lo que viene de la nube, de un archivo importado o de este dispositivo pasa por prepararDatos antes de usarse.
+// Los números quedan como números y los campos internos (ids, fechas, estados) sin caracteres de HTML.
+// Los textos que escribe la persona no se tocan: se protegen con esc() al mostrarlos.
+const LISTAS_BASE = ["sesiones", "intentosOido", "bocetos", "tareas"];
+const CAMPOS_NUMERO = new Set(["minutos", "hechos", "min", "tempo", "bpm", "nivel", "puntos", "restante", "idx", "animo", "minutosRutina", "pag", "paginas", "desde", "hasta", "anual", "diaria", "capo", "trans", "num", "latencia", "desfase"]);
+const CAMPOS_INTERNOS = new Set(["id", "usuarioId", "usuarioActual", "profesorId", "asignadaA", "asignadaPor", "libroId", "rol", "area", "tipo", "estado", "instrumento", "instrumentoHoy", "entrenar", "fecha", "creado", "creada", "editado", "editada", "hecha", "vence", "resuelto", "inicio", "fin", "ultimo", "ultimoFecha", "visto", "estudiado"]);
+const CAMPOS_ENLACE = new Set(["url", "letra"]); // direcciones que se muestran como link
+const esObjeto = x => !!x && typeof x === "object" && !Array.isArray(x);
+const numero = (v, si_no = null) => { const n = typeof v === "string" && v.trim() ? Number(v) : v; return typeof n === "number" && Number.isFinite(n) ? n : si_no; };
+const textoDe = v => typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
+function limpiarCampos(x) {
+  if (Array.isArray(x)) return x.forEach(limpiarCampos);
+  if (!esObjeto(x)) return;
+  for (const [k, v] of Object.entries(x)) {
+    if (v === null || typeof v === "boolean" || typeof v === "number") continue;
+    if (esObjeto(v)) limpiarCampos(v);
+    else if (CAMPOS_NUMERO.has(k)) x[k] = numero(v);
+    else if (CAMPOS_INTERNOS.has(k)) x[k] = textoDe(v).replace(/[<>"'&`]/g, "");
+    else if (CAMPOS_ENLACE.has(k)) { if (/^(javascript|data|vbscript):/i.test(textoDe(v).replace(/[\s\x00-\x1f]/g, ""))) x[k] = ""; }
+    else limpiarCampos(v);
+  }
+}
+// ¿Es una cuenta de esta app y de esta versión? Con `completa` exige además todas las listas (archivos importados)
+function datosLegibles(d, completa = false) {
+  return esObjeto(d) && d.schema === 1 && Array.isArray(d.usuarios) && d.usuarios.some(u => esObjeto(u) && u.id && u.id === d.usuarioActual)
+    && (!completa || (esObjeto(d.progreso) && LISTAS_BASE.every(k => Array.isArray(d[k]))));
+}
+// Devuelve los datos listos para usar, o null si no se pueden leer
+function prepararDatos(d, completa = false) {
+  if (!datosLegibles(d, completa)) return null;
+  limpiarCampos(d);
+  const lista = x => Array.isArray(x) ? x.filter(esObjeto) : [], textos = (o, ...ks) => ks.forEach(k => o[k] = textoDe(o[k])), areaOk = a => AREAS.some(x => x.id === a);
+  const entre = (v, min, max, si_no) => { const n = numero(v); return n === null ? si_no : Math.min(max, Math.max(min, n)); };
+  d.usuarios = lista(d.usuarios); d.usuarios.forEach(u => textos(u, "nombre"));
+  LISTAS_BASE.forEach(k => d[k] = lista(d[k])); ["canciones", "poemas", "reportes"].forEach(k => { if (d[k]) d[k] = lista(d[k]); });
+  ["progreso", "libros", "ajustes"].forEach(k => { if (!esObjeto(d[k])) d[k] = {}; });
+  for (const [u, p] of Object.entries(d.progreso)) {
+    if (!esObjeto(p)) { delete d.progreso[u]; continue; }
+    AREAS.forEach(({ id }) => { const a = esObjeto(p[id]) ? p[id] : (p[id] = {}); a.nivel = Math.round(entre(a.nivel, 1, NIVELES.length, 1)); a.puntos = entre(a.puntos, 0, 999, 0); a.historial = lista(a.historial); });
+  }
+  d.sesiones.forEach(s => { textos(s, "fecha", "notas", "tipo"); s.minutos = entre(s.minutos, 0, 1e5, 0); s.bloques = lista(s.bloques); s.bloques.forEach(b => { textos(b, "titulo"); b.minutos = entre(b.minutos, 0, 1e5, 0); }); if (s.animo !== undefined && !ANIMOS[s.animo]) s.animo = null; });
+  d.bocetos.forEach(b => { textos(b, "titulo", "tonalidad", "compas", "acordes", "notas", "creado", "editado"); b.tempo = entre(b.tempo, 1, 1e4, 90); if (!ESTADOS[b.estado]) b.estado = "idea"; });
+  d.tareas.forEach(t => { textos(t, "titulo"); if (!areaOk(t.area)) t.area = null; });
+  (d.canciones || []).forEach(c => textos(c, "titulo", "artista", "texto")); (d.poemas || []).forEach(p => textos(p, "titulo", "texto", "editado")); (d.reportes || []).forEach(x => textos(x, "fecha"));
+  if (esObjeto(d.lectura)) {
+    const L = d.lectura; L.libros = lista(L.libros); L.sesiones = lista(L.sesiones); L.sesiones.forEach(s => textos(s, "fecha"));
+    L.libros.forEach(l => { textos(l, "titulo", "autor"); l.citas = lista(l.citas); l.nota = Math.round(entre(l.nota, 0, 5, 0)); });
+    if (esObjeto(L.meta)) { L.meta.anual = entre(L.meta.anual, 1, 999, 12); L.meta.diaria = entre(L.meta.diaria, 1, 1440, 20); } else delete L.meta;
+  } else delete d.lectura;
+  for (const [k, l] of Object.entries(d.libros)) {
+    if (!esObjeto(l)) { delete d.libros[k]; continue; }
+    if (!esObjeto(l.caps)) l.caps = {};
+    for (const [c, x] of Object.entries(l.caps)) { if (!esObjeto(x)) delete l.caps[c]; else if (!esObjeto(x.quiz)) x.quiz = {}; }
+    if (l.portada && !/^data:image\/[a-z]+;base64,[\w+/=]+$/.test(l.portada)) delete l.portada;
+  }
+  for (const [k, g] of Object.entries(esObjeto(d.digitaciones) ? d.digitaciones : {})) {
+    if (!Array.isArray(g?.fr) || g.fr.some(f => typeof f !== "number") || (g.dedos && (!Array.isArray(g.dedos) || g.dedos.some(x => x !== null && typeof x !== "number")))) delete d.digitaciones[k];
+  }
+  const rt = d.ritmo; // ajustes del lector de ritmo: lo que no sirve vuelve al valor inicial
+  if (rt !== undefined) {
+    if (!esObjeto(rt)) delete d.ritmo;
+    else { rt.nivel = Math.round(entre(rt.nivel, 1, NIVELES_RITMO.length, 1)); rt.num = Math.round(entre(rt.num, 1, 1e6, 1)); rt.bpm = entre(rt.bpm, 30, 300, 70); rt.latencia = entre(rt.latencia, -1000, 1000, 0); if (!["2/4", "3/4", "4/4", "6/8"].includes(rt.compas)) rt.compas = "2/4"; ["mejores", "seg"].forEach(k => { if (!esObjeto(rt[k])) rt[k] = {}; for (const x in rt[k]) if (typeof rt[k][x] !== "number") delete rt[k][x]; }); }
+  }
+  const aj = d.ajustes; if ("bpm" in aj) aj.bpm = entre(aj.bpm, 40, 220, 70); if ("minutosRutina" in aj) aj.minutosRutina = entre(aj.minutosRutina, 5, 600, 30);
+  if (aj.entrenar && !["oido", "ritmo"].includes(aj.entrenar)) delete aj.entrenar;
+  const r = d.rutinaHoy; // si la rutina del día no se entiende, se arma otra
+  if (!esObjeto(r) || !Array.isArray(r.bloques) || !Number.isInteger(r.idx) || r.idx < 0 || !r.bloques.every(b => esObjeto(b) && areaOk(b.area) && NIVELES[b.nivel - 1] && b.minutos > 0 && b.restante !== undefined)) d.rutinaHoy = null;
+  return d;
+}
+
 let db = cargar();
 // Cada cuenta (ver cuentas.js) se guarda con su propia clave; sin cuenta activa, la clave vieja
 function claveLocal() { const c = cuentaActiva(); return c ? `${CLAVE}:${c.id}` : CLAVE; }
 function cargar() {
-  try { const d = JSON.parse(localStorage.getItem(claveLocal())); if (d && d.schema) return d; } catch (e) {}
+  const crudo = localStorage.getItem(claveLocal());
+  try { const d = prepararDatos(JSON.parse(crudo)); if (d) return d; } catch (e) {}
+  if (crudo) { // lo guardado acá está dañado: se aparta una copia y se vuelve a traer la cuenta de la nube, sin pisarla
+    try { localStorage.setItem(`${claveLocal()}:danado`, crudo); } catch (e) {}
+    const c = cuentaActiva(); if (c) fijarCuenta({ ...c, subido: null, cambios: false, recuperar: true });
+  }
   return dbVacia();
 }
-// Migraciones suaves para datos viejos
 db.libros ||= {}; db.ajustes ||= {};
-function guardar() { localStorage.setItem(claveLocal(), JSON.stringify(db)); pintarRacha(); marcarCambios(); }
+function guardar() { guardarLocal(); pintarRacha(); marcarCambios(); }
+// Guarda sólo en este dispositivo. Si no hay lugar, libera lo que la app puede volver a bajar sola; si ni así entra, avisa
+const DESCARTABLES = ["estudio-musical-fotos", "estudio-musical-ref-spotify"];
+let avisoEspacio = 0, localAlDia = true; // localAlDia: lo último entró en este dispositivo (cuentas.js lo usa para saber si hay que volver a bajarlo)
+function guardarLocal() {
+  const k = claveLocal(), v = JSON.stringify(db); localAlDia = true;
+  try { localStorage.setItem(k, v); return true; } catch (e) {}
+  try { DESCARTABLES.forEach(x => localStorage.removeItem(x)); localStorage.setItem(k, v); return true; } catch (e) {}
+  localAlDia = false;
+  if (Date.now() - avisoEspacio > 300000) {
+    avisoEspacio = Date.now();
+    avisar("Este dispositivo se quedó sin lugar", "Lo último que hiciste no entra en la memoria del navegador. Si tenés conexión, igual se guarda en tu cuenta.\n\nPara hacer lugar, borrá tomas grabadas en Partituras o canciones que ya no uses. En Registro podés exportar una copia.");
+  }
+  return false;
+}
 const yo = () => db.usuarios.find(u => u.id === db.usuarioActual);
 const miProgreso = () => (db.progreso[db.usuarioActual] ||= Object.fromEntries(AREAS.map(a => [a.id, { nivel: 1, puntos: 0, historial: [] }])));
 const misSesiones = () => db.sesiones.filter(s => s.usuarioId === db.usuarioActual);
@@ -117,62 +209,98 @@ function ejerciciosPara(areaId, nivel, instrumento) {
   const fil = lista.filter(e => e.inst === instrumento || e.inst === "todos");
   return fil.length ? fil : lista;
 }
+const MINIMO_BLOQUE = 3;
+// Reparte minutos enteros entre las áreas según REPARTO: la suma da exacta y cada una recibe al menos MINIMO_BLOQUE
+function repartirMinutos(total, areas) {
+  const peso = areas.reduce((s, a) => s + REPARTO[a], 0), min = Math.min(MINIMO_BLOQUE, Math.floor(total / areas.length));
+  const ideal = areas.map(a => total * REPARTO[a] / peso), dado = ideal.map(x => Math.max(min, Math.floor(x)));
+  for (let falta = total - dado.reduce((s, x) => s + x, 0); falta; falta -= Math.sign(falta)) {
+    const paso = Math.sign(falta); let k = -1;
+    dado.forEach((x, i) => { if (paso < 0 && x <= min) return; if (k < 0 || paso * (ideal[i] - x) > paso * (ideal[k] - dado[k])) k = i; });
+    dado[k] += paso;
+  }
+  return Object.fromEntries(areas.map((a, i) => [a, dado[i]]));
+}
 function generarRutina(minutos, instrumento) {
+  minutos = Math.max(5, Math.round(minutos));
   const prog = miProgreso(); const dia = diaNumero();
-  const bloques = AREAS.map((a, i) => {
+  const calentar = minutos >= 30 ? 4 : minutos >= 15 ? 2 : 1;
+  // Si no alcanza el tiempo para las cinco áreas, entran las que se pueda y van rotando cada día
+  const caben = Math.min(AREAS.length, Math.max(1, Math.floor((minutos - calentar) / MINIMO_BLOQUE)));
+  const deHoy = AREAS.map((_, i) => AREAS[(dia + i) % AREAS.length].id).slice(0, caben), tiempo = repartirMinutos(minutos - calentar, AREAS.map(a => a.id).filter(id => deHoy.includes(id)));
+  const bloques = AREAS.flatMap((a, i) => {
+    if (!tiempo[a.id]) return [];
     const nivel = prog[a.id].nivel;
     const opciones = ejerciciosPara(a.id, nivel, instrumento);
     const ej = opciones[(dia + i) % opciones.length];
-    return { area: a.id, nivel, titulo: ej.t, desc: ej.d, minutos: Math.max(3, Math.round(minutos * REPARTO[a.id])), restante: null, completado: false };
+    return { area: a.id, nivel, titulo: ej.t, desc: ej.d, minutos: tiempo[a.id], restante: null, completado: false };
   });
   // Calentamiento corto antes de todo: clave después de tiempo sin tocar
-  bloques.unshift({ area: "tecnica", nivel: prog.tecnica.nivel, titulo: "Calentamiento", desc: "Estirá suave manos, muñecas y hombros. Después notas largas o acordes lentos, buscando relajación y buen sonido. Nada rápido todavía.", minutos: minutos >= 30 ? 4 : 2, restante: null, completado: false, calentamiento: true });
+  bloques.unshift({ area: "tecnica", nivel: prog.tecnica.nivel, titulo: "Calentamiento", desc: "Estirá suave manos, muñecas y hombros. Después notas largas o acordes lentos, buscando relajación y buen sonido. Nada rápido todavía.", minutos: calentar, restante: null, completado: false, calentamiento: true });
   return { fecha: hoyISO(), usuarioId: db.usuarioActual, instrumento, minutos, bloques, idx: 0 };
 }
 function rutina() {
-  if (!db.rutinaHoy || db.rutinaHoy.fecha !== hoyISO() || db.rutinaHoy.usuarioId !== db.usuarioActual) {
-    db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar();
+  const r = db.rutinaHoy; // con el temporizador en marcha no se cambia de rutina, aunque pase la medianoche
+  if (!r || (r.fecha !== hoyISO() && !T.corriendo) || r.usuarioId !== db.usuarioActual) {
+    descartarRutina(); db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar();
   }
   return db.rutinaHoy;
 }
-function sesionDeHoy() {
-  let s = db.sesiones.find(s => s.usuarioId === db.usuarioActual && s.fecha === hoyISO() && s.tipo === "rutina");
-  if (!s) { s = { id: uid(), usuarioId: db.usuarioActual, fecha: hoyISO(), minutos: 0, bloques: [], notas: "", animo: null, tipo: "rutina" }; db.sesiones.push(s); }
+function sesionDeHoy(fecha = hoyISO()) {
+  let s = db.sesiones.find(s => s.usuarioId === db.usuarioActual && s.fecha === fecha && s.tipo === "rutina");
+  if (!s) { s = { id: uid(), usuarioId: db.usuarioActual, fecha, minutos: 0, bloques: [], notas: "", animo: null, tipo: "rutina" }; db.sesiones.push(s); }
   return s;
 }
 
 // ---------------- Temporizador ----------------
-const T = { corriendo: false, int: null, ultimo: 0 };
+const T = { corriendo: false, int: null, ultimo: 0, guardado: 0 };
+function pararReloj() { T.corriendo = false; clearInterval(T.int); }
 function bloqueActual() { const r = rutina(); return r.bloques[r.idx]; }
 function iniciarTimer() {
   const b = bloqueActual(); if (!b) return;
   Sonido.ac();
   if (b.restante === null) b.restante = b.minutos * 60;
-  T.corriendo = true; T.ultimo = Date.now();
+  T.corriendo = true; T.ultimo = T.guardado = Date.now();
   clearInterval(T.int);
   T.int = setInterval(() => {
     const ahora = Date.now(); const dt = (ahora - T.ultimo) / 1000; T.ultimo = ahora;
     b.restante = Math.max(0, b.restante - dt);
     const el = $("#timer"); if (el) el.textContent = fmt(Math.ceil(b.restante));
     const bar = $("#timerBar"); if (bar) bar.style.width = `${100 - 100 * b.restante / (b.minutos * 60)}%`;
-    if (b.restante <= 0) { pausarTimer(); Sonido.campana(); completarBloque(); }
-    else if (Math.floor(b.restante) % 10 === 0) guardar();
+    if (b.restante <= 0) { Sonido.campana(); completarBloque(); }
+    else if (ahora - T.guardado >= 10000) { T.guardado = ahora; guardarLocal(); marcarCambios(false); } // a la nube se sube al pausar o terminar el bloque
   }, 250);
   render();
 }
-function pausarTimer() { T.corriendo = false; clearInterval(T.int); guardar(); render(); }
-function completarBloque(saltar = false) {
-  const r = rutina(); const b = r.bloques[r.idx]; if (!b) return;
-  const hechos = saltar ? Math.round((b.minutos * 60 - (b.restante ?? b.minutos * 60)) / 60) : b.minutos;
-  if (!saltar) { b.completado = true; if (!b.calentamiento) sumarPunto(b.area); }
-  b.restante = 0;
-  const s = sesionDeHoy();
-  s.minutos += hechos;
-  s.bloques.push({ area: b.area, nivel: b.nivel, titulo: b.titulo, minutos: hechos, completado: !saltar });
-  r.idx++;
-  T.corriendo = false; clearInterval(T.int);
-  guardar();
+function pausarTimer() { pararReloj(); guardar(); render(); }
+const segundosHechos = b => b.restante === null ? 0 : b.minutos * 60 - b.restante;
+function anotarBloque(r, b, minutos, completado) {
+  const s = sesionDeHoy(r.fecha); s.minutos += minutos;
+  s.bloques.push({ area: b.area, nivel: b.nivel, titulo: b.titulo, minutos, completado });
+}
+// Antes de cambiar la rutina por otra: si un bloque quedó por la mitad, lo practicado se anota igual
+function descartarRutina() {
+  pararReloj(); const r = db.rutinaHoy, b = r?.bloques[r.idx]; db.rutinaHoy = null;
+  const min = b && r.usuarioId === db.usuarioActual ? Math.round(segundosHechos(b) / 60) : 0; if (min) anotarBloque(r, b, min, false);
+}
+// "Listo" y "Saltar" anotan el tiempo real. Sin temporizador, "Listo" pregunta cuántos minutos fueron.
+// Estar hecho no alcanza para subir de nivel: el punto se suma si se practicó al menos la mitad del bloque.
+async function completarBloque(saltar = false) {
+  let r = rutina(), b = r.bloques[r.idx]; if (!b) return;
+  let seg = segundosHechos(b);
+  if (!saltar && b.restante === null) {
+    const v = await dialogo({ titulo: "¿Cuántos minutos practicaste?", texto: "En este bloque no usaste el temporizador. Si no practicaste, dejalo vacío.", ok: "Anotar", campos: [{ label: "Minutos", tipo: "number", valor: "" }] });
+    if (!v) return;
+    r = rutina(); if (r.bloques[r.idx]?.titulo !== b.titulo) return render(); // mientras tanto cambió la rutina
+    b = r.bloques[r.idx]; seg = Math.min(600, Math.max(0, Math.round(+v[0] || 0))) * 60;
+  }
+  const min = Math.round(seg / 60), minimo = Math.ceil(b.minutos / 2), punto = !saltar && !b.calentamiento && seg >= b.minutos * 30;
+  if (!saltar) b.completado = true;
+  if (punto) sumarPunto(b.area);
+  b.restante = 0; b.hechos = min; anotarBloque(r, b, min, !saltar);
+  r.idx++; pararReloj(); guardar();
   if (r.idx >= r.bloques.length) toast("¡Rutina completa!");
+  else if (!saltar && !punto && !b.calentamiento) toast(`Anotado: ${min} min. El punto de nivel suma desde ${minimo}.`);
   render();
 }
 
@@ -245,7 +373,6 @@ function enlazarBienvenida() {
   };
 }
 const nombreInst = i => ({ piano: "Piano", guitarra: "Guitarra", bajo: "Bajo", produccion: "Producción" }[i] || i);
-const ANIMOS = ["Costó", "Normal", "Bien", "Muy bien"];
 
 // ---------------- HOY ----------------
 function vistaHoy(v) {
@@ -256,7 +383,7 @@ function vistaHoy(v) {
   const fila = (x, i) => {
     const estado = x.completado ? "done" : i < r.idx ? "done skip" : i === r.idx ? "current" : "";
     const chk = x.completado ? `<span class="check on">${ic("check", 16)}</span>` : i < r.idx ? `<span class="check skip"></span>` : `<span class="check"></span>`;
-    return `<div class="lrow area-${x.area} ${estado}">${chk}<span class="t">${esc(x.titulo)}</span><span class="tag"><span class="dot"></span>${area(x.area).nombre}</span><span class="num">${x.minutos} min</span></div>`;
+    return `<div class="lrow area-${x.area} ${estado}">${chk}<span class="t">${esc(x.titulo)}</span><span class="tag"><span class="dot"></span>${area(x.area).nombre}</span><span class="num">${i < r.idx ? x.hechos ?? x.minutos : x.minutos} min</span></div>`;
   };
   const pend = r.bloques.map((x, i) => [x, i]).filter(([, i]) => i >= r.idx);
   const listos = r.bloques.map((x, i) => [x, i]).filter(([, i]) => i < r.idx);
@@ -301,9 +428,9 @@ function vistaHoy(v) {
 
   <div class="sec-head">${ic("chevron")}Tareas <span class="n">${tareas.length}</span></div>
   <div class="list">
-    ${tareas.map(t => `<label class="lrow ${t.area ? "area-" + t.area : ""}" style="margin:0;color:inherit;cursor:pointer"><input type="checkbox" data-tarea="${t.id}" style="width:18px;height:18px">
+    ${tareas.map(t => `<label class="lrow ${t.area ? "area-" + t.area : ""}" style="margin:0;color:inherit;cursor:pointer"><input type="checkbox" data-tarea="${esc(t.id)}" style="width:18px;height:18px">
       <span class="t">${esc(t.titulo)} ${t.asignadaPor ? `<span class="chip">de tu profe</span>` : ""}</span>
-      <span class="tag">${t.area ? `<span class="dot"></span>${area(t.area)?.nombre}` : ""}</span><span class="num small">${t.vence ? t.vence.slice(5).split("-").reverse().join("/") : ""}</span></label>`).join("")}
+      <span class="tag">${t.area ? `<span class="dot"></span>${area(t.area)?.nombre}` : ""}</span><span class="num small">${t.vence ? esc(t.vence.slice(5).split("-").reverse().join("/")) : ""}</span></label>`).join("")}
     <div class="addrow"><span class="muted" style="width:26px">${ic("mas")}</span>
       <input id="tNueva" placeholder="Agregar tarea y Enter…" style="border:0;box-shadow:none;padding:6px 0;flex:1 1 180px;width:auto">
       <select id="tArea" style="width:auto"><option value="">Área</option>${AREAS.map(a => `<option value="${a.id}">${a.nombre}</option>`).join("")}</select>
@@ -382,7 +509,7 @@ function masParaHoy() {
 async function rehacerRutina() {
   const r = db.rutinaHoy; const empezada = r && r.bloques.some(b => b.completado || b.restante !== null);
   if (empezada && !await confirmar("¿Rehacer la rutina de hoy?", "Ya la empezaste. Lo practicado queda registrado.", { ok: "Rehacer" })) { render(); return; }
-  pausarTimer(); db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar(); render();
+  descartarRutina(); db.rutinaHoy = generarRutina(db.ajustes.minutosRutina, db.ajustes.instrumentoHoy); guardar(); render();
 }
 
 // ---------------- NIVELES ----------------
@@ -416,11 +543,11 @@ function vistaNiveles(v) {
     const id = b.dataset.subir; const pr = p[id];
     if (!await confirmar("Antes de subir: ¿cumplís estos objetivos?", `• ${PLAN[id][pr.nivel].objetivos.join("\n• ")}`, { ok: "Sí, subir de nivel" })) return;
     pr.nivel++; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO() });
-    db.rutinaHoy = null; guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel}`); render();
+    descartarRutina(); guardar(); toast(`${area(id).nombre}: nivel ${pr.nivel}`); render();
   });
   document.querySelectorAll("[data-bajar]").forEach(b => b.onclick = async () => {
     const pr = p[b.dataset.bajar]; if (!await confirmar("¿Bajar un nivel en esta área?", "Está bien hacerlo si te quedó grande.", { ok: "Bajar" })) return;
-    pr.nivel--; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO(), bajada: true }); db.rutinaHoy = null; guardar(); render();
+    pr.nivel--; pr.puntos = 0; pr.historial.push({ nivel: pr.nivel, fecha: hoyISO(), bajada: true }); descartarRutina(); guardar(); render();
   });
 }
 
@@ -513,7 +640,6 @@ function nuevoBoceto() {
   const b = { id: uid(), usuarioId: db.usuarioActual, titulo: "", tonalidad: "C", tempo: 90, compas: "4/4", acordes: "", notas: "", estado: "idea", creado: new Date().toISOString(), editado: new Date().toISOString() };
   db.bocetos.unshift(b); guardar(); return b.id;
 }
-const ESTADOS = { idea: "Idea", desarrollo: "En desarrollo", terminado: "Terminado" };
 function vistaBocetos(v) {
   if (editando) return vistaEditor(v);
   const mis = db.bocetos.filter(b => b.usuarioId === db.usuarioActual);
@@ -522,11 +648,11 @@ function vistaBocetos(v) {
   <div class="page-head row" style="align-items:flex-start"><div class="grow"><h1>Bocetos</h1><p class="lead">Ideas, progresiones, letras, motivos. No hace falta que estén buenas: lo importante es guardarlas y volver a ellas.</p></div>
     <div class="row"><button class="btn" id="bComp">${ic("bocetos", 16)}Componer</button><button class="btn primary" id="bNuevo">${ic("mas", 16)}Nuevo boceto</button></div></div>
   ${mis.length ? `<div class="lhead"><span></span><span>Boceto</span><span class="c3">Estado</span><span style="text-align:right">Editado</span></div>
-  <div class="list">${mis.map(b => `<button class="lrow lrow-btn" data-abrir="${b.id}">
+  <div class="list">${mis.map(b => `<button class="lrow lrow-btn" data-abrir="${esc(b.id)}">
     <span class="boc-ic">${ic("bocetos", 16)}</span>
-    <span class="t boc-t"><span>${esc(b.titulo || "Sin título")}</span><span class="boc-sub">${b.acordes ? `<span class="chordline">${esc(b.acordes.split("\n")[0].slice(0, 60))}</span>` : `${esc(b.tonalidad)} · ${b.tempo} bpm · ${esc(b.compas)}`}</span></span>
-    <span class="tag"><span class="est est-${b.estado}"></span>${ESTADOS[b.estado]}</span>
-    <span class="num">${dm(b.editado)}</span></button>`).join("")}</div>`
+    <span class="t boc-t"><span>${esc(b.titulo || "Sin título")}</span><span class="boc-sub">${b.acordes ? `<span class="chordline">${esc(b.acordes.split("\n")[0].slice(0, 60))}</span>` : `${esc(b.tonalidad)} · ${esc(b.tempo)} bpm · ${esc(b.compas)}`}</span></span>
+    <span class="tag"><span class="est est-${esc(b.estado)}"></span>${ESTADOS[b.estado] || ""}</span>
+    <span class="num">${esc(dm(b.editado))}</span></button>`).join("")}</div>`
   : `<div class="empty">${ic("bocetos", 26)}<b>Todavía no hay bocetos</b><p>Guardá acá tu primera idea: una progresión, un motivo o una frase de letra. Desde los libros y el buscador de acordes también se crean bocetos.</p></div>`}`;
   $("#bNuevo").onclick = () => { editando = nuevoBoceto(); render(); };
   $("#bComp").onclick = () => irA("componer");
@@ -540,7 +666,7 @@ function vistaEditor(v) {
     <label>Título</label><input id="eTitulo" value="${esc(b.titulo)}" placeholder="Ej: balada en La menor">
     <div class="row">
       <div class="grow"><label>Tonalidad</label><input id="eTon" value="${esc(b.tonalidad)}"></div>
-      <div class="grow"><label>Tempo</label><input id="eTempo" type="number" min="30" max="260" value="${b.tempo}"></div>
+      <div class="grow"><label>Tempo</label><input id="eTempo" type="number" min="30" max="260" value="${esc(b.tempo)}"></div>
       <div class="grow"><label>Compás</label><input id="eCompas" value="${esc(b.compas)}"></div>
       <div class="grow"><label>Estado</label><select id="eEstado">${Object.entries(ESTADOS).map(([k, l]) => `<option value="${k}" ${k === b.estado ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     </div>
@@ -648,17 +774,40 @@ function vistaRegistro(v) {
   <h2>Tus datos</h2>
   <div class="card"><p class="small muted">${nubeLista() ? `Tu cuenta se guarda en la nube: entrando con el nombre "${esc(cuentaActiva()?.nombre || "")}" la ves desde cualquier celu o compu. También podés exportar una copia.` : "Todo se guarda en este dispositivo. Para pasar tu progreso del celu a la compu, exportá y después importá el archivo."}</p>
     <div class="row"><button class="btn" id="rExport">${ic("bajar")}Exportar copia</button><label class="btn" style="margin:0;color:var(--text)">${ic("subir")}Importar<input type="file" id="rImport" accept="application/json" hidden></label>
+    <button class="btn ghost" id="rPrevia" hidden>${ic("repetir")}Volver a la copia</button>
     <span class="grow"></span><button class="btn sm bad" id="rReset">Empezar de cero</button></div></div>`;
   $("#rExport").onclick = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `estudio-musical-${hoyISO()}.json`; a.click();
   };
-  $("#rImport").onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const d = JSON.parse(await f.text()); if (!d.schema) throw 0; if (!await confirmar("¿Importar esta copia?", "Reemplaza los datos de este dispositivo por los del archivo.", { ok: "Importar" })) return; db = d; guardar(); toast("Datos importados"); render(); }
-    catch { avisar("No pude importarlo", "Ese archivo no parece una copia de esta app."); }
+  $("#rImport").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) importarCopia(await f.text()); };
+  copiaPrevia().then(c => { const b = $("#rPrevia"); if (!b || !c) return; const f = new Date(c.fecha); b.hidden = false; b.lastChild.textContent = `Volver a la copia del ${f.toLocaleDateString("es-AR", { day: "numeric", month: "numeric" })}, ${f.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false })}`; });
+  $("#rPrevia").onclick = async () => {
+    const c = await copiaPrevia(); if (!c || !await confirmar("¿Volver a los datos de antes?", "Lo que tenés ahora queda guardado como copia, por si te arrepentís.", { ok: "Volver" })) return;
+    reemplazarDatos(c.datos, "Volviste a tus datos anteriores");
   };
-  $("#rReset").onclick = async () => { if (await confirmar("¿Borrar todo y empezar de cero?", "Exportá una copia antes si querés guardarla.", { ok: "Borrar todo", peligro: true })) { db = dbVacia(); yo().nombre = cuentaActiva()?.nombre || ""; guardar(); render(); } };
+  $("#rReset").onclick = async () => { if (await confirmar("¿Borrar todo y empezar de cero?", "Exportá una copia antes si querés guardarla.", { ok: "Borrar todo", peligro: true })) { pararReloj(); db = dbVacia(); yo().nombre = cuentaActiva()?.nombre || ""; guardar(); render(); } };
+}
+
+// ---------------- Importar una copia ----------------
+// Primero se revisa el archivo entero; recién después se reemplaza, y lo que había queda guardado para poder volver
+const clavePrevia = () => `_previa-${cuentaActiva()?.id || ""}`;
+const copiaPrevia = () => PDFS.get(clavePrevia()).catch(() => null);
+const guardarPrevia = () => PDFS.put(clavePrevia(), { fecha: new Date().toISOString(), datos: JSON.stringify(db) });
+async function importarCopia(texto) {
+  let d = null; try { d = prepararDatos(JSON.parse(texto), true); } catch (e) {}
+  if (!d) return avisar("No pude importarlo", "Ese archivo no es una copia completa de esta app. Tus datos quedaron como estaban.");
+  const n = (k, uno, varios) => `${d[k]?.length || 0} ${d[k]?.length === 1 ? uno : varios}`;
+  if (!await confirmar("¿Importar esta copia?", `Trae ${n("sesiones", "sesión", "sesiones")}, ${n("bocetos", "boceto", "bocetos")} y ${n("canciones", "canción", "canciones")}. Reemplaza los datos de tu cuenta.\n\nLo que tenés ahora queda guardado en este dispositivo y podés volver desde Registro.`, { ok: "Importar" })) return;
+  return reemplazarDatos(JSON.stringify(d), "Datos importados");
+}
+async function reemplazarDatos(texto, mensaje) {
+  const nuevo = prepararDatos(JSON.parse(texto), true); if (!nuevo) return;
+  try { await guardarPrevia(); }
+  catch (e) { if (!await confirmar("No pude guardar una copia de lo que tenés ahora", "Si seguís, no vas a poder volver atrás. Podés cancelar y exportar una copia antes.", { ok: "Seguir igual", peligro: true })) return; }
+  pararReloj(); const antes = db; db = nuevo;
+  if (!guardarLocal()) { db = antes; return; } // no entra en este dispositivo: ya se avisó y no se cambia nada
+  editando = null; guardar(); toast(mensaje); render();
 }
 
 // ---------------- Arranque ----------------
