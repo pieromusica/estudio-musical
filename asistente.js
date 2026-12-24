@@ -5,6 +5,7 @@
 //  Anthropic (sin SDK, para no sumar dependencias a la app sin build).
 // =====================================================================
 const CLAVE_IA = "estudio-musical-claude";        // { clave, modelo, web } — nunca va a db ni a la nube
+const claveIA = () => { const c = typeof cuentaActiva === "function" && cuentaActiva(); return c?.uid ? `${CLAVE_IA}:${c.uid}` : CLAVE_IA; }; // cada cuenta con email usa la suya
 const CLAVE_CHAT = "estudio-musical-asistente";   // historial para mostrar
 const claveChat = () => { const c = typeof cuentaActiva === "function" && cuentaActiva(); return c ? `${CLAVE_CHAT}:${c.id}` : CLAVE_CHAT; }; // uno por cuenta
 const IA_URL = "https://api.anthropic.com/v1/messages";
@@ -13,8 +14,8 @@ const IA_DESC = { "claude-opus-5-5": "El más capaz. Recomendado.", "claude-sonn
 const IA_PRECIO = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] }; // US$ por millón de tokens
 const AS = { msgs: [], hist: null, cargando: false, inicio: 0, ajustes: false, prefill: "", busq: { q: "", cargando: false, res: null, error: "" } };
 
-function iaConfig() { try { return JSON.parse(localStorage.getItem(CLAVE_IA)) || {}; } catch { return {}; } }
-function iaGuardarConfig(c) { localStorage.setItem(CLAVE_IA, JSON.stringify(c)); }
+function iaConfig() { try { return JSON.parse(localStorage.getItem(claveIA())) || {}; } catch { return {}; } }
+function iaGuardarConfig(c) { localStorage.setItem(claveIA(), JSON.stringify(c)); }
 const iaLista = () => !!iaConfig().clave;
 const iaModelo = () => iaConfig().modelo || "claude-opus-5-5";
 function asHist() {

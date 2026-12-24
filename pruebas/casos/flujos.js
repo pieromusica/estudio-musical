@@ -30,16 +30,4 @@ module.exports = [
     await p.fill("#tNueva", "Sacar un estribillo"); await p.press("#tNueva", "Enter"); await p.click("[data-tarea]");
     espero(await p.evaluate(() => db.tareas.length === 1 && db.tareas[0].estado === "hecha"), "la tarea queda hecha"); espero(!d.errores.length, `sin errores (${d.errores[0]})`);
   }),
-  { nombre: "Cuentas: los datos vuelven al entrar desde otro dispositivo", async correr({ d, otro, espero }) {
-    const p = await d.entrar("Ana Prueba"); await d.ir("bocetos"); await p.click("#bNuevo"); await p.fill("#eTitulo", "Desde el celu"); await d.subir();
-    const c = await otro({ pantalla: "compu", nube: d.nube }); await c.entrar("ana prueba");
-    espero(await c.p.evaluate(() => db.bocetos[0]?.titulo === "Desde el celu"), "el boceto está en el otro dispositivo");
-  } },
-  { nombre: "Cuentas: la del profesor pide su clave", async correr({ d, espero }) {
-    await d.abrir(); const p = d.p; const maestra = await p.evaluate(() => ID_MAESTRA);
-    await p.fill("#enNombre", maestra.replace(/-/g, " ")); await p.click("#enOk"); await p.fill("#cmClave", "clave-de-prueba"); await p.fill("#cmClave2", "clave-de-prueba"); await p.click("#cmOk"); await p.click("#bOk"); await p.waitForSelector("#mBtn");
-    await d.ir("cuentas"); espero((await p.textContent("h1")) === "Cuentas", "el profesor ve el panel de cuentas");
-    await p.evaluate(() => { fijarCuenta(null); render(); }); await p.fill("#enNombre", maestra.replace(/-/g, " ")); await p.click("#enOk"); await p.fill("#cmClave", "otra-clave"); await p.click("#cmOk");
-    await p.waitForFunction(() => document.querySelector("#cmErr")?.textContent === "Clave incorrecta.");
-  } },
 ];

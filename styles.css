@@ -483,8 +483,30 @@ ul.puntos li::before{content:"";position:absolute;left:6px;top:20px;width:6px;he
 .sync.ok{background:var(--ok)} .sync.subiendo{background:var(--accent)} .sync.error{background:var(--arm)}
 @media(max-width:600px){ .cuenta{max-width:120px;font-size:13px} }
 .entrar{max-width:520px;margin:8px auto 0}
-.entrar-f{flex-wrap:nowrap;margin-bottom:8px}
-.entrar-f input{flex:1}
+.entrar form{max-width:400px}
+.entrar form label{margin-top:14px;font-size:14px}
+.entrar form input{padding:11px 12px;font-size:16px}
+.in-clave{position:relative}
+.in-clave input{padding-right:52px!important}
+.in-clave .btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-width:40px;min-height:36px}
+.in-clave .btn[aria-pressed=true]{color:var(--accent)}
+.in-error{color:var(--bad);font-size:14px;min-height:21px;margin:10px 0 8px}
+.in-ok{width:100%}
+.in-otros{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 0 -8px;max-width:408px}
+.in-otros .btn{padding:8px}
+.in-otros .btn.primary{margin-left:8px;padding:8px 15px}
+.in-tabla{width:100%;max-width:400px;border-collapse:collapse;font-size:15px}
+.in-tabla th{font-size:13px;font-weight:500;color:var(--muted);text-align:left;padding:6px 0;border-bottom:1px solid var(--line2)}
+.in-tabla td{padding:9px 0;border-bottom:1px solid var(--line)}
+.in-tabla :is(th,td):not(:first-child){text-align:right;font-variant-numeric:tabular-nums;width:84px}
+.in-tabla .mal td{color:var(--bad);font-weight:600}
+.aviso-cuenta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:var(--oro-suave)}
+.aviso-cuenta .grow{min-width:220px}
+.pf-quien{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.avatar.pf-avatar{width:46px;height:46px;font-size:17px;flex:none}
+.pf-quien .grow{min-width:0;flex-basis:150px}
+.pf-email,.pf-codigo{overflow-wrap:anywhere}
+.pf-codigo{font-size:14px;user-select:all}
 .avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600}
 .cuenta-row{grid-template-columns:44px 1fr 0 70px}
 .tag-prof{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:600;vertical-align:1px}
