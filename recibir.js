@@ -21,7 +21,7 @@ function rbLeer(params) {
 }
 function rbTomarDireccion() {
   const enHash = location.hash.startsWith("#enviar?"), texto = enHash ? location.hash.slice(8) : location.search.slice(1); if (!texto) return;
-  const r = rbLeer(new URLSearchParams(texto)); if (!r) return;
+  const r = rbLeer(new URLSearchParams(texto)); if (!r) return; if (enHash) r.porExt = true; // así manda la extensión
   history.replaceState(null, "", location.pathname); try { sessionStorage.setItem(CLAVE_RB, JSON.stringify(r)); } catch (e) {}
   rbEsperar(r);
 }
@@ -73,7 +73,16 @@ async function rbVersiones(r) {
   V.buscando = false; V.fallo = !Array.isArray(res);
   V.lista = (Array.isArray(res) ? res : []).filter(x => /^https:\/\/acordes\.lacuerda\.net\//.test(x.url)).filter(x => { const y = spNorm(x.titulo).split(" "); return pal.every(p => y.includes(p)) && (!r.artista || spMismoArtista(x.artista, r.artista) || spNorm(x.titulo) === t); })
     .sort((a, b) => r.artista ? spMismoArtista(b.artista, r.artista) - spMismoArtista(a.artista, r.artista) : 0).slice(0, 12);
+  if (r.artista && V.lista.some(x => spMismoArtista(x.artista, r.artista))) V.lista = V.lista.filter(x => spMismoArtista(x.artista, r.artista)); // si está la del artista, las demás sobran
   if (RB.versiones === V && rbEsta(r)) render();
+}
+// Elegir una versión de La Cuerda: la extensión lee la página y la canción queda guardada con el enlace a la fuente
+async function rbTraer(i) {
+  const r = RB.r, V = RB.versiones, x = V?.lista[i]; if (!x || V.trayendo) return; V.trayendo = x.url; RB.error = ""; render();
+  const t = await rbPedirExt("traer", { url: x.url }); V.trayendo = ""; if (RB.r !== r || RB.versiones !== V) return;
+  if (typeof t !== "string" || !leerCancion(t).acordes.length) { RB.error = "No pude traer esa versión. Abrila en La Cuerda con el enlace y tocá ahí «Traer a Estudio Musical»."; if (rbEsta(r)) render(); return; }
+  const ahora = new Date().toISOString(), c = { id: uid(), titulo: r.titulo || x.titulo, artista: r.artista || x.artista, texto: t.slice(0, 60000), trans: 0, capo: null, creada: ahora, editada: ahora, fuente: { tipo: "pegada", url: x.url }, ...(r.id ? { spotify: r.id } : {}) };
+  cnLista().push(c); guardar(); CN.grilla = false; rbAbrir(c); toast("Listo: la versión de La Cuerda está en tus canciones");
 }
 const RB_SITIOS = [["Songsterr", q => `https://www.songsterr.com/?pattern=${q}`], ["Cifra Club", q => `https://www.cifraclub.com/?q=${q}`], ["Ultimate Guitar", q => `https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`], ["La Cuerda", q => `https://acordes.lacuerda.net/busca.php?exp=${q}`]];
 const rbLink = (r, i) => RB_SITIOS[i][1](encodeURIComponent([r.titulo, i === 3 ? "" : r.artista].filter(Boolean).join(" ")));
@@ -174,13 +183,15 @@ function vistaRecibida(v) {
     ${RB.faltanCifrados ? `<div class="sp-cif">${ic("canciones", 16)}<span>${RB.enCatalogo ? "Esta canción figura en tus cancioneros, pero" : "Ojo:"} los acordes de tus cancioneros todavía no están cargados en este dispositivo.</span><button class="btn sm primary" id="rbCargar">Cargarlos</button><input type="file" id="rbArchivo" accept=".json,application/json" hidden></div>` : ""}
     <h2>${RB.opciones.length ? "Si no es ninguna, elegí de dónde sacarla" : RB.faltanCifrados ? "Elegí de dónde sacarla" : "No está en tus cancioneros: elegí de dónde sacarla"}</h2>
     <div class="cn-campos"><div><label for="rbTit">Título</label><input id="rbTit" value="${esc(r.titulo)}"></div><div><label for="rbArt">Artista</label><input id="rbArt" value="${esc(r.artista)}"></div></div>
+    ${r.porExt && !rbHayExt() ? `<div class="sp-cif">${ic("alerta", 16)}<span><b>Tu extensión es la versión anterior</b>: manda la canción, pero no trae los cifrados. <a href="${RB_EXT}" download>Bajá la nueva</a>, descomprimila y, en <code>edge://extensions</code> o <code>chrome://extensions</code>, quitá la vieja y cargá esta con «Cargar descomprimida».</span></div>` : ""}
     ${RB.artistas.length && !r.artista ? `<div class="rb-art"><span class="small muted">¿De quién es?</span>${RB.artistas.map((a, i) => `<button class="btn sm" data-rb-art="${i}">${esc(a)}</button>`).join("")}</div>` : ""}
     <div class="card rb-web"><b>Versiones en internet</b>
       ${V?.buscando ? `<div class="rb-busca" role="status"><span class="as-puntos"><i></i><i></i><i></i></span><span class="small muted">Buscando en La Cuerda…</span></div>`
-        : V?.lista.length ? `<p class="small muted">En La Cuerda. Abrí una y, si te sirve, tocá ahí «Traer a Estudio Musical».</p><div class="list">${V.lista.map(x => `<a class="lrow sp-rep-fila" href="${esc(x.url)}" target="_blank" rel="noopener"><span class="grow"><b>${esc(x.titulo)}</b><small class="muted">${esc([x.artista, x.tipo].filter(Boolean).join(" · "))}</small></span>${ic("enlace", 14)}</a>`).join("")}</div>`
+        : V?.lista.length ? `<p class="small muted">Encontradas en La Cuerda. Elegí una y la traigo.</p><div class="list">${V.lista.map((x, i) => `<div class="lrow sp-rep-fila"><span class="grow"><b>${esc(x.titulo)}</b><small class="muted">${esc([x.artista, x.tipo].filter(Boolean).join(" · "))}</small></span><span class="sp-rep-acc"><a class="btn sm ghost" href="${esc(x.url)}" target="_blank" rel="noopener">Ver</a>${/\.shtml$/.test(x.url) ? `<button class="btn sm primary" data-rb-traer="${i}" ${V.trayendo ? "disabled" : ""}>${V.trayendo === x.url ? "Trayendo…" : "Traer"}</button>` : ""}</span></div>`).join("")}</div>`
         : `<p class="small muted">${V ? (V.fallo ? "No pude consultar La Cuerda. " : "En La Cuerda no está. ") : ""}Buscala en estos sitios:</p>`}
+      ${V?.lista.length ? `<p class="small muted">¿Ninguna te sirve? Buscala también en:</p>` : ""}
       <div class="row">${RB_SITIOS.slice(1, V && !V.fallo ? 3 : 4).map(([n], i) => `<a class="btn sm" href="${esc(rbLink(r, i + 1))}" target="_blank" rel="noopener">${ic("enlace", 14)}${n}</a>`).join("")}${iaLista() ? `<button class="btn sm" id="rbWeb">${ic("chat", 14)}Que las compare el asistente</button>` : ""}</div>
-      <p class="small muted">${V ? "En esos sitios también vas a ver el botón para traerla." : "Copiá el cifrado que elijas y volvé." + (puedeAudioCompu() ? ` Con <a href="${RB_EXT}" download>la extensión</a>, la lista de versiones aparece acá.` : "")} <button class="btn sm" id="rbTexto">${ic("nota", 14)}Pegar lo que copié</button></p></div>
+      <p class="small muted">${V ? "Al abrir el cifrado ahí, tocá el botón rojo «Traer a Estudio Musical»." : "Copiá el cifrado que elijas y volvé." + (puedeAudioCompu() ? ` Con <a href="${RB_EXT}" download>la extensión</a>, la lista de versiones aparece acá.` : "")} <button class="btn sm" id="rbTexto">${ic("nota", 14)}Pegar lo que copié</button></p></div>
     <div class="card"><b>Con tu Songsterr Plus</b><p class="small muted" style="margin:4px 0 12px">Abrí la canción, bajala en MIDI y elegí acá el archivo: la app arma el cifrado y la deja en Partituras. Si la bajás en MusicXML, se abre como partitura.</p>
       <div class="row"><a class="btn" href="${esc(rbLink(r, 0))}" target="_blank" rel="noopener">${ic("enlace", 16)}Buscar en Songsterr</a><button class="btn" id="rbTab">${ic("subir", 16)}Elegir el archivo</button><input type="file" id="rbTabF" accept=".mid,.midi,.mxl,.musicxml,.xml" hidden></div></div>
     <div class="card"><b>Escuchar la canción</b><p class="small muted" style="margin:4px 0 12px">Poné la canción y la app saca los acordes, el tempo y los compases de oído. No graba ni guarda el audio, y no trae la letra. Es una primera versión: puede confundir algún acorde.</p>
@@ -196,6 +207,7 @@ function vistaRecibida(v) {
   $("#rbCompu") && ($("#rbCompu").onclick = () => escEmpezar("compu")); $("#rbMic").onclick = () => escEmpezar("mic");
   $("#rbWeb") && ($("#rbWeb").onclick = () => { const q = [r.titulo, r.artista].filter(Boolean).join(", "); CN.vista = "buscar"; if (AS.busq.cargando || !q) return render(); RB.paraWeb = { q, id: r.id }; cnBuscarWeb(q); });
   v.querySelectorAll("[data-rb-art]").forEach(b => b.onclick = () => { r.artista = RB.artistas[+b.dataset.rbArt]; rbBuscar(); });
+  v.querySelectorAll("[data-rb-traer]").forEach(b => b.onclick = () => rbTraer(+b.dataset.rbTraer));
   $("#rbTab").onclick = () => $("#rbTabF").click(); $("#rbTabF").onchange = ev => ev.target.files[0] && rbArchivoTab(ev.target.files[0]);
   $("#rbTexto").onclick = async () => { let t = ""; try { t = await navigator.clipboard.readText(); } catch (e) {} if (!leerCancion(t).acordes.length) t = ""; if (RB.r !== r) return;
     CN.borrador = { titulo: r.titulo, artista: r.artista, texto: t, spotify: r.id }; CN.id = null; CN.vista = "nueva"; render(); };

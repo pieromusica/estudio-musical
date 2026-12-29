@@ -12,12 +12,15 @@ const pagina = async u => { const r = await fetch(u, { signal: AbortSignal.timeo
 chrome.runtime.onMessage.addListener((m, de, contestar) => {
   if (!de.url?.startsWith(APP)) return;
   if (m?.tipo === "artista" && /^[A-Za-z0-9]{22}$/.test(m.id)) { pagina(`https://open.spotify.com/track/${m.id}`).then(contestar, () => contestar("")); return true; }
+  if (m?.tipo === "traer" && /^https:\/\/acordes\.lacuerda\.net\/[a-z0-9_]+\/[a-z0-9_]+(-\d+)?\.shtml$/.test(m.url)) { pagina(m.url).then(contestar, () => contestar("")); return true; }
   if (m?.tipo === "buscar" && m.titulo) {
-    const q = [m.titulo, ...(m.artista ? [`${m.titulo} ${m.artista}`] : [])].map(x => `https://acordes.lacuerda.net/busca.php?exp=${encodeURIComponent(String(x).slice(0, 200))}`);
+    const q = [...(m.artista ? [`${m.titulo} ${m.artista}`] : []), m.titulo].map(x => `https://acordes.lacuerda.net/busca.php?exp=${encodeURIComponent(String(x).slice(0, 200))}`);
     (async () => { const r = []; for (const u of q) r.push(await pagina(u).catch(() => "")); return r; })().then(contestar); return true; // de a una, para no cargar el sitio
   }
 });
-chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.create({ id: "enviar", title: "Enviar a Estudio Musical", contexts: ["link"], targetUrlPatterns: ["https://open.spotify.com/track/*", "https://open.spotify.com/*/track/*"] }));
+// Al instalar o actualizar: las pestañas de la app que ya estaban abiertas también se conectan
+chrome.runtime.onInstalled.addListener(async () => { for (const t of await chrome.tabs.query({ url: APP + "*" })) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["app.js"] }).catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: "enviar", title: "Enviar a Estudio Musical", contexts: ["link"], targetUrlPatterns: ["https://open.spotify.com/track/*", "https://open.spotify.com/*/track/*"] })));
 chrome.contextMenus.onClicked.addListener(i => enviar({ spotify: i.linkUrl }));
 // El ícono de la barra: en Spotify manda la canción; en otra página abre Spotify
 chrome.action.onClicked.addListener(async t => {

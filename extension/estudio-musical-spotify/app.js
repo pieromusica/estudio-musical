@@ -1,5 +1,7 @@
 // Puente con la app: le avisa que la extensión está y le contesta búsquedas (ver rbPedirExt en recibir.js).
-document.documentElement.dataset.estudioExt = chrome.runtime.getManifest().version;
+(() => {
+const marca = document.documentElement.dataset; if (marca.estudioExt === chrome.runtime.getManifest().version && globalThis.estudioPuente) return;
+globalThis.estudioPuente = true; marca.estudioExt = chrome.runtime.getManifest().version;
 const doc = h => new DOMParser().parseFromString(h || "", "text/html");
 const TIPO = { R: "acordes", T: "tablatura", B: "bajo", P: "piano", H: "armónica" };
 // Resultados de La Cuerda: cada canción trae "TRB-123" (tipo y número de cada versión). Los nombres de página vienen en un script
@@ -20,6 +22,8 @@ window.addEventListener("message", async ev => {
   try {
     if (m.pide === "artista") r = doc(await chrome.runtime.sendMessage({ tipo: "artista", id: m.id })).title.match(/ [-–] [^-–]+ (?:by|de|por) (.+) \| Spotify$/)?.[1] || null;
     if (m.pide === "buscar") { const hs = (await chrome.runtime.sendMessage({ tipo: "buscar", titulo: m.titulo, artista: m.artista }) || []).filter(Boolean); if (hs.length) r = [...new Map(hs.flatMap(leerLaCuerda).map(x => [x.url, x])).values()]; }
+    if (m.pide === "traer") r = [...doc(await chrome.runtime.sendMessage({ tipo: "traer", url: m.url })).querySelectorAll("#t_body pre, pre")].map(p => p.textContent).sort((a, b) => b.length - a.length)[0]?.trim() || null;
   } catch (e) {}
   window.postMessage({ para: "estudio-app", n: m.n, r }, location.origin);
 });
+})();
