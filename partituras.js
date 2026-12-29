@@ -80,7 +80,7 @@ function leerMIDI(buf, titulo) {
   notas.sort((a, b) => a.t - b.t || a.midi - b.midi);
   const maxTk = Math.max(...conNotas.flatMap(t => t.notas.map(n => n.tk + n.dk)));
   const compases = []; for (let tk = 0; tk <= maxTk; tk += tpc) compases.push(seg(tk));
-  return armarPieza({ titulo, tipo: "midi", bpm: Math.round(60e6 / tempos.filter(t => t[0] === 0).pop()[1]), notas, compases,
+  return armarPieza({ titulo, tipo: "midi", bpm: Math.round(60e6 / tempos.filter(t => t[0] === 0).pop()[1]), notas, compases, compas,
     nota: porPistas ? "Pista 1 = mano derecha, pista 2 = mano izquierda." : "Las manos se separaron por registro (desde el Do central hacia arriba = derecha)." });
 }
 

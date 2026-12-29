@@ -19,7 +19,7 @@ module.exports = [
     espero(!d.errores.length, `sin errores (${d.errores[0]})`);
   } },
   { nombre: "Spotify: espera a que se ingrese a la cuenta", opciones: { pantalla: "celu" }, correr: async ({ d, espero }) => {
-    d.nube.poner("ana", "Ana"); await llega(d.p, d.url, { spotify: ID, titulo: "Tema <b>nuevo</b>", artista: "Nadie" }); await d.entrar("Ana"); await esperar(d.p, "recibida");
+    d.nube.poner("ana", "Ana"); await llega(d.p, d.url, { spotify: ID, titulo: "Tema <b>nuevo</b>", artista: "Nadie" }); await d.entrar("Ana", { bienvenida: false }); await d.p.click("#bOk"); await esperar(d.p, "recibida"); // no pasa por Hoy: va directo a la canción
     espero((await d.p.textContent("#view h1")) === "Tema <b>nuevo</b>", "muestra el título tal cual, sin interpretarlo"); espero(await d.p.isVisible("#rbMic"), "ofrece escucharla");
   } },
   { nombre: "Spotify: genera el cifrado escuchando", opciones: { pantalla: "compu" }, correr: async ({ d, espero }) => {
@@ -31,6 +31,27 @@ module.exports = [
     await p.click("#rbMic"); await p.waitForFunction(() => RB.oye?.sono > 17, null, { timeout: 30000 }); await p.click("#escFin"); await esperar(p, "ver");
     const c = await p.evaluate(() => cnActual()); espero(/\| C \| G \| Am \| F \|/.test(c.texto), `saca los acordes (${c.texto})`); espero(/Tempo: 1(19|20|21)/.test(c.texto), "y el tempo"); espero(c.fuente.tipo === "escucha" && c.spotify === ID, "queda guardada con su link");
     espero(await p.evaluate(() => window.micro.getTracks().every(t => t.readyState === "ended")), "suelta el micrófono"); espero(await p.isVisible(".gr-compas"), "se ve en la grilla"); espero(!d.errores.length, `sin errores (${d.errores[0]})`);
+  } },
+  { nombre: "Spotify: propone el artista y las versiones de internet", opciones: { pantalla: "celu" }, correr: async ({ d, espero }) => {
+    const p = await d.entrar(), n = (t, a) => ({ trackName: t, artistName: a });
+    await p.route("https://itunes.apple.com/**", r => r.fulfill({ json: { results: [n("Tema Nuevo", "Ana & Beto"), n("Tema nuevo (En vivo)", "Ana & Beto"), n("Otro tema", "Nadie"), n("Tema nuevo", "Tribute Band")] } }));
+    await p.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => document.documentElement.dataset.estudioExt = "1.1"); // hace de extensión
+      addEventListener("message", ev => { const m = ev.data; if (m?.para !== "estudio-ext") return; const v = (titulo, artista, url) => ({ titulo, artista, url, tipo: "acordes" }), u = "https://acordes.lacuerda.net/";
+        postMessage({ para: "estudio-app", n: m.n, r: m.pide === "buscar" ? [v("Tema nuevo", "Otra Persona", u + "b"), v("Tema <i>nuevo", "Ana", u + "a"), v("Nuevo", "Ana", u + "c"), v("Tema nuevo", "Ana", "javascript:alert(1)")] : null }, "*"); }); });
+    await llega(p, d.url, { titulo: "Tema nuevo" }); await esperar(p, "recibida"); await p.waitForSelector("[data-rb-art]");
+    espero(await p.locator("[data-rb-art]").count() === 1, "propone un solo artista, sin tributos ni otros temas"); await p.click("[data-rb-art]"); await p.waitForFunction(() => RB.versiones && !RB.versiones.buscando);
+    const vs = await p.$$eval(".rb-web .list a", as => as.map(a => a.getAttribute("href").slice(-2) + a.querySelector("b").textContent)); espero(JSON.stringify(vs) === JSON.stringify(["/bTema nuevo"]) || JSON.stringify(vs) === JSON.stringify(["/aTema <i>nuevo", "/bTema nuevo"]), `lista las que corresponden (${vs})`);
+    espero((await p.getAttribute(".rb-web .row a", "href")).includes("Tema%20nuevo%20Ana%20%26%20Beto"), "los enlaces buscan título y artista");
+    await p.evaluate(() => { location.hash = "#enviar?" + new URLSearchParams({ texto: "C   G\nla la", titulo: "Pagina", fuente: "https://acordes.lacuerda.net/a" }); }); await p.waitForSelector("#cnTxt");
+    espero(await p.inputValue("#cnTit") === "Tema nuevo" && await p.inputValue("#cnTxt") === "C   G\nla la", "lo traído entra al editor con el título de la canción"); await p.click("#cnGuardar"); await p.waitForFunction(() => CN.vista === "ver"); espero(await p.isVisible('a[href="https://acordes.lacuerda.net/a"]'), "queda el enlace a la página"); espero(!d.errores.length, `sin errores (${d.errores[0]})`);
+  } },
+  { nombre: "Spotify: arma el cifrado con un MIDI", opciones: { pantalla: "compu" }, correr: async ({ d, espero }) => {
+    const p = await d.entrar(); await llega(p, d.url, { spotify: ID, titulo: "Tema nuevo", artista: "Nadie" }); await esperar(p, "recibida");
+    const ev = [[0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20], [0, 0xff, 0x58, 4, 4, 2, 24, 8]]; // Am F | C G7, a 120, con el bajo
+    [[45, 57, 60, 64], [41, 57, 60, 65], [36, 55, 60, 64], [43, 55, 59, 65]].flatMap(a => [a, a]).concat([[45, 57, 60, 64], [45, 57, 60, 64]]).forEach(a => { a.forEach(m => ev.push([0, 0x90, m, 80])); a.forEach((m, i) => ev.push([i ? 0 : 96, 0x80, m, 0])); }); ev.push([0, 0xff, 0x2f, 0]);
+    const t = ev.flat(), u32 = n => [n >> 24 & 255, n >> 16 & 255, n >> 8 & 255, n & 255], buffer = Buffer.from([..."MThd"].map(c => c.charCodeAt(0)).concat(u32(6), [0, 0, 0, 1, 0, 96], [..."MTrk"].map(c => c.charCodeAt(0)), u32(t.length), t));
+    await p.setInputFiles("#rbTabF", { name: "tema.mid", mimeType: "audio/midi", buffer }); await esperar(p, "ver"); const c = await p.evaluate(() => cnActual());
+    espero(/Tempo: 120 · Compás: 4\/4\n\n\| Am F \| C G7? \| Am/.test(c.texto), `acordes del MIDI (${c.texto})`); espero(c.fuente.tipo === "midi" && c.spotify === ID, "queda con su link"); espero(await p.evaluate(() => P.pieza.notas.length === 40), "y abierto en Partituras"); espero(!d.errores.length, `sin errores (${d.errores[0]})`);
   } },
   { nombre: "Spotify: sin sonido no inventa acordes", correr: async ({ espero }) => { const e = EscuchaAcordes.crear(48000); for (let i = 0; i < 200; i++) e.sumar(new Float32Array(4096)); espero(EscuchaAcordes.analizar(e).error === "corto", "avisa que no escuchó nada"); } },
 ];

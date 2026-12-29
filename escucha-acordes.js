@@ -113,10 +113,12 @@ const EscuchaAcordes = (() => {
     const n = mc.n; k = camino(porPulso, i => (i - mc.f + 4 * n) % n === 0 ? 0.2 : n === 4 && (i - mc.f + 8) % 4 === 2 ? 0.34 : 0.6);
     const mods = k.map(x => MODELOS[x]), conf = media(porPulso.map((v, i) => { const q = puntajes(v); return q[k[i]]; }));
     const compases = []; for (let i = mc.f ? mc.f - n : 0; i < mods.length; i += n) { const c = []; for (let j = 0; j < n; j++) c.push(mods[i + j] || (i + j < 0 ? mods[0] : mods[mods.length - 1])); if (i + n <= mods.length || mods.length - i >= n / 2) compases.push(c); }
+    return { bpm: Math.round(p.bpm), compas: `${n}/4`, confianza: conf, segundos: t1 - t0, compases: compases.map(c => c.map(nombrador(mods))) };
+  }
+  function nombrador(mods) {
     const grados = new Float32Array(12); mods.forEach(m => TIPOS[m.t].forEach((x, j) => grados[(m.r + x) % 12] += j ? 0.7 : 1)); // bemoles o sostenidos según la escala que mejor entra
     let ton = 0, mx = -1; for (let r = 0; r < 12; r++) { const s = [0, 2, 4, 5, 7, 9, 11].reduce((a, x) => a + grados[(r + x) % 12], 0); if (s > mx) { mx = s; ton = r; } }
-    const NOM = [5, 10, 3, 8, 1].includes(ton) ? NOTAS_B : NOTAS_S, nombre = m => NOM[m.r] + m.t;
-    return { bpm: Math.round(p.bpm), compas: `${n}/4`, confianza: conf, segundos: t1 - t0, compases: compases.map(c => c.map(nombre)) };
+    const NOM = [5, 10, 3, 8, 1].includes(ton) ? NOTAS_B : NOTAS_S; return m => NOM[m.r] + m.t;
   }
   // Compases a texto: "| Am | F G |". El acorde que sigue igual no se repite; puntos cuando cambia fuera de la mitad
   function texto(R) {
@@ -124,8 +126,21 @@ const EscuchaAcordes = (() => {
     const filas = []; for (let i = 0; i < comp.length; i += 4) { const f = `| ${comp.slice(i, i + 4).join(" | ")} |`, u = filas[filas.length - 1]; if (u && u[0] === f) u[1]++; else filas.push([f, 1]); }
     return [`Tempo: ${R.bpm} · Compás: ${R.compas}`, "", ...filas.map(([f, n]) => n > 1 ? `${f} x${n}` : f)].join("\n");
   }
+  // Lo mismo, pero desde las notas de un MIDI: no hay que adivinar qué suena, sólo ponerle nombre al acorde
+  function deNotas({ notas, compases, bpm, compas = [4, 4] }) {
+    if (!notas.length || !compases.length) return { error: "corto" };
+    const comp8 = compas[1] === 8 && compas[0] % 3 === 0, pulsos = comp8 ? compas[0] / 3 : compas[0]; bpm = comp8 ? bpm * 2 / 3 : bpm * compas[1] / 4; // el tempo del MIDI viene en negras
+    const fin = Math.max(...notas.map(n => n.t + n.d)), porPulso = [];
+    compases.forEach((a, i) => { const b = compases[i + 1] ?? a + pulsos * 60 / bpm; if (a >= fin) return; for (let j = 0; j < pulsos; j++) porPulso.push([a + (b - a) * j / pulsos, a + (b - a) * (j + 1) / pulsos]); });
+    const orden = notas.slice().sort((x, y) => x.t - y.t); let hueco = null;
+    const cromas = porPulso.map(([a, b]) => { const v = new Float32Array(24), sue = orden.filter(n => n.t < b - 0.02 && n.t + n.d > a + 0.02); if (!sue.length) return hueco || v; const bajo = Math.min(...sue.map(n => n.midi));
+      sue.forEach(n => { const w = Math.min(b, n.t + n.d) - Math.max(a, n.t); v[n.midi % 12] += Math.sqrt(w) * (n.midi > 76 ? 0.6 : 1); if (n.midi <= bajo + 2 && n.midi < 60) v[12 + n.midi % 12] += w; }); return hueco = v; });
+    const k = camino(cromas, i => i % pulsos === 0 ? 0.12 : pulsos === 4 && i % 4 === 2 ? 0.22 : 0.45), mods = k.map(x => MODELOS[x]), filas = [];
+    for (let i = 0; i < mods.length; i += pulsos) filas.push(mods.slice(i, i + pulsos)); const nombre = nombrador(mods);
+    return { bpm: Math.round(bpm), compas: compas.join("/"), segundos: fin, compases: filas.map(c => c.map(nombre)) };
+  }
   // Acorde del último segundo, para mostrar mientras escucha
   function ahora(E) { const u = E.cuadros.slice(-8); if (u.length < 8 || media(u.map(c => c.rms)) < 4e-4) return ""; const d = E.desvio(), s = puntajes(promedio(u.map(c => croma(c, d)))), i = s.indexOf(Math.max(...s)); return s[i] < 0.6 ? "" : NOTAS_S[MODELOS[i].r] + MODELOS[i].t; }
-  return { crear, analizar, texto, ahora };
+  return { crear, analizar, deNotas, texto, ahora };
 })();
 if (typeof module !== "undefined") module.exports = EscuchaAcordes;
