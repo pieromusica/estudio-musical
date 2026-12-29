@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Enviar a Estudio Musical",
+  "version": "1.0",
+  "description": "Manda la canción de Spotify a Estudio Musical: abre su cifrado o lo genera.",
+  "icons": { "128": "icono.png" },
+  "action": { "default_title": "Enviar la canción a Estudio Musical", "default_icon": "icono.png" },
+  "permissions": ["contextMenus"],
+  "host_permissions": ["https://open.spotify.com/*", "https://pieromusica.github.io/estudio-musical/*"],
+  "background": { "service_worker": "fondo.js" },
+  "content_scripts": [{ "matches": ["https://open.spotify.com/*"], "js": ["boton.js"], "run_at": "document_idle" }]
+}

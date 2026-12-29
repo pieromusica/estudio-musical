@@ -23,6 +23,7 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones)
 - **Cascada:** vista oscura con notas que caen como cristales hacia el teclado, brillo y partículas al sonar; lo que tocás sube desde las teclas. Funciona también sin partitura ("Tocar libre") y a pantalla completa.
 - **Bocetos:** progresión de acordes que se puede escuchar (acepta C, Am7, Bbmaj7, G7b9, Dm7b5, C/E y también Do, Lam, Solb), análisis por grados, notas y letra.
 - **Canciones:** cifrados propios y de los cancioneros, con tonalidad, funciones, transporte, grilla de tempo, letra traducida al lado y Spotify.
+- **Mandar canciones desde Spotify:** con la extensión de Chrome/Edge (`extension/`), Compartir en Android o un enlace pegado. Si la canción ya está en tus canciones, cancioneros o armonías, se abre; si no, la app saca los acordes escuchándola (micrófono o audio de la compu). El audio no se graba ni sale del dispositivo. Reconoce mayores, menores, 7, m7, maj7 y sus4; hay que revisar el resultado.
 - **Asistente:** preguntas de música y búsqueda de canciones. Usa la clave de Claude de cada persona, guardada sólo en su dispositivo.
 - **Cursos:** videos de cursos desde una carpeta de la computadora, con avance y notas.
 - **Mapa mental, Componer y Referentes:** mapa de la teoría, asistente de composición con los libros (no necesita clave) y compositores con sus obras.
@@ -50,6 +51,7 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones)
 - `cursos.js`, `biblioteca.js`, `referentes.js` (con sus archivos `-datos`): cursos, biblioteca y referentes.
 - `poesia.js`, `metrica.js`, `lectura.js`: Letras.
 - `sw.js`: lista de archivos para usar la app sin conexión. Al agregar un archivo o publicar cambios hay que actualizarla y subir el número de `CACHE`.
+- `recibir.js`, `escucha-acordes.js`: canciones que llegan de Spotify y acordes sacados de oído. `extension/`: la extensión (si se cambia, rehacer el .zip: `cd extension && rm *.zip && zip -qr estudio-musical-spotify.zip estudio-musical-spotify`).
 - `pruebas/`: pruebas automáticas (ver abajo). No forman parte de la app.
 - `DESIGN.md`: sistema de diseño.
 
