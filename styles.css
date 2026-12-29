@@ -1393,3 +1393,12 @@ h2::before{content:"";flex:none;width:5px;height:5px;transform:rotate(45deg);bac
 label.btn{font-size:inherit;margin:0;color:inherit}
 @media(max-width:600px){ .po-edit textarea{min-height:200px} .po-consigna .row{flex-wrap:wrap} .po-consigna .row>.grow{flex:1 1 200px} .po-consigna .btn{margin-left:32px} .po-v{grid-template-columns:34px 1fr 20px} }
 @media(max-width:600px){ .po-grid{min-width:calc(var(--n) * 36px)} .po-gfila{grid-template-columns:repeat(var(--n),minmax(34px,1fr))} .po-gfila span{font-size:12.5px;min-height:30px} }
+
+/* Canción recibida de Spotify (recibir.js) */
+.rb-oye{display:flex;flex-direction:column;align-items:center;gap:8px;padding:28px 20px;margin-bottom:12px;text-align:center}
+.rb-oye .row{justify-content:center}
+.rb-ac{font-size:56px;line-height:1.1;font-weight:600;min-height:62px;color:var(--accent)}
+.rb-ayuda{margin:-8px 0 20px;font-size:13px;color:var(--muted)}
+.rb-ayuda summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 0}
+.rb-ayuda p{margin:8px 0;max-width:68ch}
+.rb-ayuda a{color:var(--accent)}

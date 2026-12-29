@@ -10,7 +10,7 @@
 const { buscarPlaywright, servir, dispositivo, Nube, NubeEmulador, CLAVE_PRUEBA, SIN_RED } = require("./entorno.js");
 const cuentaEjemplo = require("./cuenta-ejemplo.js");
 const args = process.argv.slice(2), iE = args.indexOf("--emulador"), emulador = iE >= 0 && !!args.splice(iE, 1), iR = args.indexOf("--respaldo"), respaldo = iR >= 0 ? args.splice(iR, 2)[1] : null, filtro = (args[0] || "").toLowerCase();
-const casos = [...require("./casos/recorrido.js"), ...require("./casos/flujos.js"), ...require("./casos/datos.js"), ...require("./casos/cuentas.js"), ...require("./casos/respaldo.js")(respaldo)].filter(c => c.nombre.toLowerCase().includes(filtro) && (!emulador || c.emulador));
+const casos = [...require("./casos/recorrido.js"), ...require("./casos/flujos.js"), ...require("./casos/datos.js"), ...require("./casos/cuentas.js"), ...require("./casos/spotify.js"), ...require("./casos/respaldo.js")(respaldo)].filter(c => c.nombre.toLowerCase().includes(filtro) && (!emulador || c.emulador));
 
 const TOPE = 45; // segundos por caso
 (async () => {

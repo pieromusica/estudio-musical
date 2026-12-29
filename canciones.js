@@ -418,6 +418,7 @@ function vistaCanciones(v) {
   if (CN.vista === "nueva") return cnEditor(v);
   if (CN.vista === "buscar" && typeof vistaBuscarCancion === "function") return vistaBuscarCancion(v);
   if (CN.vista === "revisar" && typeof vistaRevisar === "function") return vistaRevisar(v);
+  if (CN.vista === "recibida" && typeof vistaRecibida === "function") return vistaRecibida(v);
   if (CN.vista === "ver") return cnVer(v);
   const lista = cnLista().slice().sort((a, b) => (b.editada || "").localeCompare(a.editada || ""));
   const sinLink = lista.filter(c => !c.spotify).length;
@@ -426,12 +427,14 @@ function vistaCanciones(v) {
   <div class="row" style="margin-bottom:20px">
     <button class="btn primary" id="cnNueva">${ic("mas", 16)}Pegar un cifrado</button>
     <button class="btn" id="cnBuscar">${ic("buscar", 16)}Buscar en internet</button>
+    <button class="btn" id="cnTraer">${ic("enlace", 16)}Traer de Spotify</button>
     ${sinLink ? `<button class="btn" id="cnSpTodas">${ic("play", 16)}Buscar links de Spotify (${sinLink})</button>` : ""}
   </div>
+  ${typeof rbAyudaHTML === "function" ? rbAyudaHTML() : ""}
   ${lista.length ? `<div class="cn-lista">${lista.map(c => {
     const L = leerCancion(c.texto); const t = tonoDe(L);
     const semis = c.trans || 0; const tt = t ? { ...t, pc: (t.pc + semis + 12) % 12 } : null;
-    return `<button class="cn-fila" data-cn="${c.id}"><span class="cn-fila-ic">${ic("nota", 18)}</span><span class="grow"><b>${esc(c.titulo || "Sin título")}</b><small>${esc(c.artista || "")}${c.artista ? " · " : ""}${new Set(L.acordes.map(a => a.txt)).size} acordes${L.tabs.length ? ` · ${L.tabs.length} tablatura${L.tabs.length > 1 ? "s" : ""}` : ""}${c.fuente?.tipo === "busqueda" ? " · de internet" : c.fuente?.tipo === "cancionero" ? (typeof ARM_LIBRO !== "undefined" && c.fuente.libro === ARM_LIBRO ? " · armonía de la app" : " · de tu cancionero") : ""}</small></span><span class="cn-fila-t">${tt ? esc(nombreTono(tt)) : ""}</span>${ic("siguiente", 16)}</button>`;
+    return `<button class="cn-fila" data-cn="${c.id}"><span class="cn-fila-ic">${ic("nota", 18)}</span><span class="grow"><b>${esc(c.titulo || "Sin título")}</b><small>${esc(c.artista || "")}${c.artista ? " · " : ""}${new Set(L.acordes.map(a => a.txt)).size} acordes${L.tabs.length ? ` · ${L.tabs.length} tablatura${L.tabs.length > 1 ? "s" : ""}` : ""}${c.fuente?.tipo === "busqueda" ? " · de internet" : c.fuente?.tipo === "escucha" ? " · sacada de oído" : c.fuente?.tipo === "cancionero" ? (typeof ARM_LIBRO !== "undefined" && c.fuente.libro === ARM_LIBRO ? " · armonía de la app" : " · de tu cancionero") : ""}</small></span><span class="cn-fila-t">${tt ? esc(nombreTono(tt)) : ""}</span>${ic("siguiente", 16)}</button>`;
   }).join("")}</div>`
       : `<div class="empty">${ic("nota", 26)}<b>Todavía no hay canciones</b><span>Copiá el cifrado completo de una página de acordes, con tablaturas si tiene, y pegalo acá.</span></div>`}
   ${typeof spRepertorioHTML === "function" ? spRepertorioHTML() : ""}`;
@@ -455,6 +458,7 @@ function vistaCanciones(v) {
     render();
   });
   $("#cnNueva").onclick = () => { CN.borrador = { titulo: "", artista: "", texto: "" }; CN.id = null; CN.vista = "nueva"; render(); window.scrollTo(0, 0); };
+  $("#cnTraer").onclick = rbPegar;
   $("#cnBuscar").onclick = () => { CN.vista = "buscar"; render(); window.scrollTo(0, 0); };
   v.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { CN.id = b.dataset.cn; CN.vista = "ver"; CN.scroll = 0; render(); window.scrollTo(0, 0); });
 }
@@ -570,7 +574,7 @@ function cnVer(v) {
   v.innerHTML = `
   <button class="btn ghost sm" id="cnVolver" style="margin:-6px 0 10px -8px">${ic("atras", 16)}Canciones</button>
   <div class="cn-cab">
-    <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : c.fuente?.tipo === "cancionero" ? `${c.artista ? " · " : ""}${esc(c.fuente.libro || "tu cancionero")}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""}` : ""}</p></div>
+    <div class="grow"><h1>${esc(c.titulo || "Sin título")}</h1><p class="lead" style="margin:0">${esc(c.artista || "")}${c.fuente?.tipo === "busqueda" ? `${c.artista ? " · " : ""}versión armada con búsqueda en internet` : c.fuente?.tipo === "escucha" ? `${c.artista ? " · " : ""}acordes sacados de oído por la app; revisalos y corregilos con Editar` : c.fuente?.tipo === "cancionero" ? `${c.artista ? " · " : ""}${esc(c.fuente.libro || "tu cancionero")}${c.fuente.pag ? `, pág. ${c.fuente.pag}` : ""}` : ""}</p></div>
     <div class="cn-cab-acc">${typeof trBotonHTML === "function" ? trBotonHTML(c, L) : ""}${deLibro ? `<button class="btn sm ${verOrig ? "sel" : ""}" id="cnVerOrig">${ic("ojo", 16)}${verOrig ? "Ocultar el original" : "Ver el original"}</button>` : ""}<button class="btn sm" id="cnEditar">${ic("nota", 16)}Editar</button>${typeof rpAvisar === "function" ? `<button class="btn sm ghost" id="cnAviso">${ic("alerta", 16)}Avisar un error</button>` : ""}</div>
   </div>
   ${nueva ? `<p class="small cn-aviso rv-nueva">${ic("check", 14)}Hay una versión ${deApp ? "nueva de esta armonía en la app" : "corregida de este cifrado en tus cancioneros"}${c.fuente.editado ? " (si la usás, reemplaza los cambios que le hiciste)" : ""}. <button class="btn sm" id="cnUsarNueva">Usarla</button></p>` : ""}

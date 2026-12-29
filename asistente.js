@@ -312,7 +312,7 @@ function vistaBuscarCancion(v) {
   if (B.cargando) { const t = setInterval(() => { const s = $("#cbSeg"); if (!s || !AS.busq.cargando) return clearInterval(t); s.textContent = `${Math.round((Date.now() - B.inicio) / 1000)} s · suele tardar entre 30 segundos y 2 minutos.`; }, 1000); }
   $("#cbGuardar") && ($("#cbGuardar").onclick = () => {
     const ahora = new Date().toISOString();
-    const n = { id: uid(), titulo: R.titulo, artista: R.artista, texto: textoDesdeBusqueda(R), trans: 0, capo: null, creada: ahora, editada: ahora, ...(spotifyId(R.spotify_url) ? { spotify: spotifyId(R.spotify_url) } : {}),
+    const n = { id: uid(), titulo: R.titulo, artista: R.artista, texto: textoDesdeBusqueda(R), trans: 0, capo: null, creada: ahora, editada: ahora, ...((id => id ? { spotify: id } : {})((typeof RB !== "undefined" && RB.paraWeb?.q === B.q && RB.paraWeb.id) || spotifyId(R.spotify_url))),
       fuente: { tipo: "busqueda", consulta: B.q, anio: R.anio, disco: R.disco, capo: R.capo, versiones: R.versiones, elegida: R.version_elegida, razon: R.razon, recursos: R.recursos, letra: R.letra_url, notas: R.notas } };
     cnLista().push(n); guardar(); CN.id = n.id; CN.vista = "ver"; AS.busq.res = null; render(); window.scrollTo(0, 0); toast("Canción guardada");
   });

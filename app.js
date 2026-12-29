@@ -319,7 +319,7 @@ function irA(t) {
   if (t === "entrenar") t = db.ajustes.entrenar || "oido";
   if (ENTRENAR.includes(t)) db.ajustes.entrenar = t;
   if (t !== "partituras") pPausa();
-  if (t !== tab) { if (typeof lecSalir === "function") lecSalir(); if (typeof poParar === "function") poParar(); if (typeof cnParar === "function") cnParar(); Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
+  if (t !== tab) { if (typeof escCancelar === "function") escCancelar(); if (typeof lecSalir === "function") lecSalir(); if (typeof poParar === "function") poParar(); if (typeof cnParar === "function") cnParar(); Sonido.callar(); if (typeof pararRitmo === "function" && RT.modo) pararRitmo(); if (typeof L !== "undefined") L.sonando = null; }
   tab = t; marcarNav();
   window.scrollTo(0, 0); render();
 }
@@ -817,5 +817,6 @@ $("#asisBtn").onclick = () => abrirAsistente();
 $("#avisosBtn").onclick = () => rpVer();
 $("#cuentaBtn").onclick = () => irA("perfil");
 pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); render(); reconectarMIDI(); bajarCuenta();
+rbTomarDireccion(); if (!rbReloj) try { const r = JSON.parse(sessionStorage.getItem(CLAVE_RB)); if (r) rbEsperar(r); } catch (e) {} // canción mandada desde Spotify
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });
