@@ -8,13 +8,15 @@ function sonando() {
     artista = [...new Set([...w.querySelectorAll('a[href*="/artist/"]')].map(txt).filter(Boolean))].join(", ") || txt(w.querySelector('[data-testid="context-item-info-artist"]'));
     spotify = [...w.querySelectorAll("a[href]")].map(a => idDe(a.getAttribute("href"))).find(Boolean) || "";
   }
+  const t = document.title.match(/^(.+) • (.+)$/); if (!titulo && t) { titulo = t[1]; artista = t[2]; } // mientras suena, la pestaña se llama "Canción • Artista"
   const m = navigator.mediaSession?.metadata; if (!titulo && m?.title) { titulo = m.title; artista = m.artist || ""; }
   return titulo || spotify ? { titulo, artista, spotify } : null;
 }
 function pagina() {
   const spotify = idDe(location.pathname); if (!spotify) return null;
   const cab = document.querySelector('main [data-testid="entityTitle"]') || document.querySelector("main h1");
-  return { spotify, titulo: txt(cab?.querySelector("h1") || cab), artista: [...document.querySelectorAll('main [data-testid="creator-link"]')].map(txt).filter(Boolean).join(", ") };
+  const t = document.title.match(/^(.+?) [-–] [^-–]+ (?:by|de|por) (.+) \| Spotify$/); // por si cambia la página
+  return { spotify, titulo: txt(cab?.querySelector("h1") || cab) || t?.[1] || "", artista: [...document.querySelectorAll('main [data-testid="creator-link"]')].map(txt).filter(Boolean).join(", ") || t?.[2] || "" };
 }
 const cual = () => sonando() || pagina();
 function mandar() { const c = cual(); if (!c) return aviso("Poné una canción primero"); try { chrome.runtime.sendMessage({ tipo: "enviar", cancion: c }); } catch (e) { aviso("Recargá esta página"); } }
