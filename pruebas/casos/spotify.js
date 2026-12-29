@@ -51,6 +51,13 @@ module.exports = [
     const p = await d.entrar(); await p.evaluate(() => { location.hash = "#enviar?titulo=Tema+nuevo&artista=Ana"; }); await esperar(p, "recibida"); espero((await p.textContent("#view")).includes("Tu extensión es la versión anterior"), "avisa y dice cómo actualizarla");
     await p.evaluate(() => { document.documentElement.dataset.estudioExt = "1.2"; render(); }); espero(!(await p.textContent("#view")).includes("versión anterior"), "con la nueva no avisa");
   } },
+  { nombre: "Cifrado: lee todos los acordes aunque el texto copiado traiga caracteres invisibles", opciones: { pantalla: "compu" }, correr: async ({ d, espero }) => {
+    const p = await d.entrar(), r = await p.evaluate(() => {
+      const L = ["Tom :G#", "Intro: (G# - Fm7 - C#maj7 - C#m7) X 2", "", "G#        Fm7", "  una letra de prueba", "Cm7       Fm7", "otra letra más", "G#", "      C#m7(b5)", "y una (con aclaración) final"], ver = t => { const x = leerCancion(t); return JSON.stringify([x.lineas.map(o => o.t), x.acordes.map(a => a.txt), x.lineas.flatMap(o => (o.segs || []).map(s => s.col))]); };
+      const bien = ver(L.join("\n"));
+      return { bien, iguales: ["\u200b", "\ufeff", "\u2060", "\u00ad"].map(c => ver(L.map(l => c + l).join("\n")) === bien), mayus: leerCancion("SOL#  FAm7  LAm/DO#\nLA CASA DE MI AMOR").acordes.map(a => a.txt).join(" "), duros: ver(L.join("\n").replace(/ /g, "\u00a0")) === bien, acs: leerCancion(L.join("\n")).acordes.length }; });
+    espero(r.acs === 10, `lee los 10 acordes, también los que están entre paréntesis: ${r.bien}`); espero(r.iguales.every(Boolean), `con caracteres invisibles da lo mismo: ${r.iguales}`); espero(r.mayus === "Sol# Fam7 Lam/Do#", `solfeo en mayúsculas: ${r.mayus}`); espero(r.duros, "con espacios duros da lo mismo");
+  } },
   { nombre: "Spotify: arma el cifrado con un MIDI", opciones: { pantalla: "compu" }, correr: async ({ d, espero }) => {
     const p = await d.entrar(); await llega(p, d.url, { spotify: ID, titulo: "Tema nuevo", artista: "Nadie" }); await esperar(p, "recibida");
     const ev = [[0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20], [0, 0xff, 0x58, 4, 4, 2, 24, 8]]; // Am F | C G7, a 120, con el bajo

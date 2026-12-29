@@ -53,11 +53,15 @@ function segmentar(linea) {
   while (i < n) {
     const c = linea[i];
     if (c === " " || c === "\t") { i++; continue; }
-    if (c === "(") { const j = linea.indexOf(")", i); const fin = j < 0 ? n : j + 1; segs.push({ col: i, txt: linea.slice(i, fin), k: "otro" }); i = fin; continue; }
+    if (c === "(") { const j = linea.indexOf(")", i); const fin = j < 0 ? n : j + 1;
+      const den = j < 0 ? [] : segmentar(linea.slice(i + 1, j)); // "(G - Em - C) x2": los acordes de adentro también cuentan
+      if (den.filter(s => s.k === "ac").length > 1 && den.every(s => s.k !== "pal")) { segs.push({ col: i, txt: "(", k: "otro" }, ...den.map(s => ({ ...s, col: s.col + i + 1 })), { col: j, txt: ")", k: "otro" }); i = fin; continue; }
+      segs.push({ col: i, txt: linea.slice(i, fin), k: "otro" }); i = fin; continue; }
     if ("[]|".includes(c)) { segs.push({ col: i, txt: c, k: "otro" }); i++; continue; }
     let j = i;
     while (j < n && !" \t[]|".includes(linea[j])) { if (linea[j] === "(") { const q = linea.indexOf(")", j); j = q < 0 ? n : q + 1; } else j++; }
-    const w = linea.slice(i, j);
+    let w = linea.slice(i, j); const may = w.replace(/^(DO|RE|MI|FA|SOL|LA|SI)(?=$|[^A-Z])/, x => x[0] + x.slice(1).toLowerCase()).replace(/\/(DO|RE|MI|FA|SOL|LA|SI)(?=[#b]?$)/, x => x.slice(0, 2) + x.slice(2).toLowerCase());
+    if (may !== w && esAcordeTxt(may)) w = may; // "SOL#", "FAm7": solfeo en mayúsculas
     segs.push({ col: i, txt: w, k: esAcordeTxt(w) ? "ac" : CN_EXTRA.test(w) ? "otro" : "pal" });
     i = j;
   }
@@ -113,8 +117,10 @@ function armarTab(lineas) {
     timbre: n <= 5 && base[0] < 50 ? "bajo" : "guitarra" };
 }
 
+// Lo copiado de una página puede traer caracteres que no se ven (espacios de ancho cero, espacios duros) y tapan el primer acorde del renglón
+const CN_INVISIBLES = /[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F-\u009F\u034F\u115F\u1160\u3164\uFE00-\uFE0F]/gu;
 function leerCancion(texto) {
-  const crudas = String(texto || "").replace(/\r/g, "").replace(/\t/g, "    ").split("\n");
+  const crudas = String(texto || "").replace(/\r\n?/g, "\n").replace(CN_INVISIBLES, "").replace(/[\p{Zs}\u2800]/gu, " ").replace(/\t/g, "    ").split("\n");
   const out = []; let i = 0, ultimoTitulo = "", parteTab = 0, meta = {};
   const push = o => out.push(o);
   while (i < crudas.length) {
