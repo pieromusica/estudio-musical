@@ -19,7 +19,7 @@ module.exports = [
     espero(!d.errores.length, `sin errores (${d.errores[0]})`);
   } },
   { nombre: "Spotify: espera a que se ingrese a la cuenta", opciones: { pantalla: "celu" }, correr: async ({ d, espero }) => {
-    d.nube.poner("ana", "Ana"); await llega(d.p, d.url, { spotify: ID, titulo: "Tema <b>nuevo</b>", artista: "Nadie" }); await d.entrar("Ana"); await esperar(d.p, "recibida");
+    d.nube.poner("ana", "Ana"); await llega(d.p, d.url, { spotify: ID, titulo: "Tema <b>nuevo</b>", artista: "Nadie" }); await d.entrar("Ana", { bienvenida: false }); await d.p.click("#bOk"); await esperar(d.p, "recibida"); // no pasa por Hoy: va directo a la canción
     espero((await d.p.textContent("#view h1")) === "Tema <b>nuevo</b>", "muestra el título tal cual, sin interpretarlo"); espero(await d.p.isVisible("#rbMic"), "ofrece escucharla");
   } },
   { nombre: "Spotify: genera el cifrado escuchando", opciones: { pantalla: "compu" }, correr: async ({ d, espero }) => {
