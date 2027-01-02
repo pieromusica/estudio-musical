@@ -60,6 +60,12 @@ module.exports = [
       await d.subir(); espero(d.nube.crudo("ejemplo") === nube, "la nube queda igual"); d.errores.length = 0; await p.reload(); await p.waitForTimeout(500);
       espero((await p.textContent("#view")).length > 200 && !d.errores.length, `al recargar, la app abre (${d.errores[0]})`);
     } })),
+  { nombre: "Dos pestañas: la que quedó abierta no pisa lo guardado en la otra", async correr({ d, espero }) {
+    const p = await d.entrar(), q = await p.context().newPage(), nota = (x, id) => x.evaluate(id => { db.bocetos.push({ id, usuarioId: db.usuarioActual, titulo: id, tonalidad: "", tempo: 80, compas: "4/4", acordes: "", notas: "", fecha: hoyISO() }); guardar(); }, id);
+    await q.goto(d.url + "/index.html?titulo=Tema+nuevo&artista=Ana"); await q.waitForFunction(() => CN.vista === "recibida"); espero(!(await q.textContent("#view")).includes("versión anterior"), "lo que manda el programa de la PC no habla de la extensión");
+    await nota(q, "de-la-nueva"); await p.waitForFunction(() => db.bocetos.some(b => b.id === "de-la-nueva")); await nota(p, "de-la-vieja"); await q.waitForFunction(() => db.bocetos.length === 2);
+    espero(await p.evaluate(() => JSON.parse(localStorage.getItem(claveLocal())).bocetos.length === 2), "quedan las dos"); espero(!d.errores.length, `sin errores (${d.errores[0]})`);
+  } },
   { nombre: "Importar: una copia buena entra completa y se puede volver atrás", async correr({ d, espero, cuentaEjemplo }) {
     const p = await d.entrar(); await d.ir("bocetos"); await p.click("#bNuevo"); await p.fill("#eTitulo", "Lo de antes"); await d.ir("registro");
     await importar(p, JSON.stringify(cuentaEjemplo())); espero(/2 sesiones/.test(await p.textContent("dialog[open] p")), "dice qué trae la copia"); await p.click("dialog[open] .btn[value=si]"); await p.waitForSelector("#rPrevia");

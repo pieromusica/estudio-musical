@@ -51,6 +51,7 @@ La navegación se agrupa en **Practicar** (Hoy, Entrenar, Partituras, Canciones)
 - `cursos.js`, `biblioteca.js`, `referentes.js` (con sus archivos `-datos`): cursos, biblioteca y referentes.
 - `poesia.js`, `metrica.js`, `lectura.js`: Letras.
 - `sw.js`: lista de archivos para usar la app sin conexión. Al agregar un archivo o publicar cambios hay que actualizarla y subir el número de `CACHE`.
+- `programa-windows/`: programa que queda junto al reloj y manda lo que suena en el programa de Spotify (Ctrl + Alt + M). Cómo compilarlo está en `instalador.nsi`; GitHub lo arma y lo prueba en Windows con cada cambio.
 - `recibir.js`, `escucha-acordes.js`: canciones que llegan de Spotify y acordes sacados de oído. `extension/`: la extensión (si se cambia, rehacer el .zip: `cd extension && rm *.zip && zip -qr estudio-musical-spotify.zip estudio-musical-spotify`).
 - `pruebas/`: pruebas automáticas (ver abajo). No forman parte de la app.
 - `DESIGN.md`: sistema de diseño.

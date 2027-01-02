@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Spotify de mentira para probar el programa: se llama Spotify.exe y publica la canción como lo hace el de verdad -->
+  <PropertyGroup><TargetFramework>net472</TargetFramework><OutputType>WinExe</OutputType><AssemblyName>Spotify</AssemblyName><LangVersion>latest</LangVersion><EnableWindowsTargeting>true</EnableWindowsTargeting></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.2" />
+  </ItemGroup>
+</Project>
