@@ -819,4 +819,13 @@ $("#cuentaBtn").onclick = () => irA("perfil");
 pintarRacha(); pintarCuenta(nubeLista() ? "ok" : "local"); render(); reconectarMIDI(); bajarCuenta();
 rbTomarDireccion(); if (!rbReloj) try { const r = JSON.parse(sessionStorage.getItem(CLAVE_RB)); if (r) rbEsperar(r); } catch (e) {} // canción mandada desde Spotify
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+// La app abierta en dos pestañas: lo que se guarda en una pasa a la otra, así la que quedó vieja no lo pisa
+let deOtraPestana = false;
+function mostrarDeOtra() { if (!deOtraPestana || document.visibilityState !== "visible" || T.corriendo) return; deOtraPestana = false; pintarRacha(); render(); }
+addEventListener("storage", e => {
+  if (e.key !== claveLocal() || !e.newValue) return;
+  let d = null; try { d = prepararDatos(JSON.parse(e.newValue)); } catch (x) {} if (!d) return;
+  db = d; deOtraPestana = true; mostrarDeOtra();
+});
+document.addEventListener("visibilitychange", mostrarDeOtra);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && db.rutinaHoy && db.rutinaHoy.fecha !== hoyISO()) render(); });

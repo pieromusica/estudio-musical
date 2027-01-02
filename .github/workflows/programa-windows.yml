@@ -1,0 +1,32 @@
+name: Programa de Windows
+on:
+  push:
+    paths: ["programa-windows/**", ".github/workflows/programa-windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: programa-windows
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build programa.csproj -c Release -o salida
+      - run: dotnet build prueba/Spotify.csproj -c Release -o prueba/salida
+      - name: Instalador
+        shell: pwsh
+        run: |
+          $m = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $m)) { choco install nsis -y --no-progress }
+          & $m instalador.nsi; exit $LASTEXITCODE
+      - name: Probar
+        shell: powershell
+        run: ./prueba/probar.ps1
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: instalador
+          path: programa-windows/salida/Instalar-Spotify-a-Estudio-Musical.exe
