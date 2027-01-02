@@ -28,6 +28,18 @@ Espero ($r -eq "titulo=Canci%C3%B3n%20del%20%C3%B1and%C3%BA%20%222%22%20%26%20m%
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Apretar; $r = Abierta
 Espero ($r -like "titulo=Canci*") "con Ctrl + Alt + M: $r"
 
+# La app instalada: manda a ese acceso directo, con la dirección o con el número de app
+$edge = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe")."(default)"; $sh = New-Object -ComObject WScript.Shell; $app = "https://pieromusica.github.io/estudio-musical/"
+function Acceso($carpeta, $arg) { $l = $sh.CreateShortcut("$carpeta\Estudio Musical.lnk"); $l.TargetPath = $edge; $l.Arguments = $arg; $l.Save() }
+function Comando { for ($i = 0; $i -lt 24; $i++) { $c = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | % CommandLine | ? { $_ -match "titulo=" } | select -First 1; if ($c) { return $c }; Start-Sleep -Milliseconds 500 }; return "nada" }
+$cerrarEdge = { Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+& $cerrarEdge; Acceso ([Environment]::GetFolderPath("Programs")) "--profile-directory=Default --app-id=abcdefghijklmnopabcdefghijklmnop"; Start-Process $exe; $r = Comando
+Espero ($r -match "--app-id=abcdefghijklmnopabcdefghijklmnop" -and $r -match "--app-launch-url-for-shortcuts-menu-item=https://pieromusica.github.io/estudio-musical/\?titulo=Canci") "en la app instalada desde el navegador: $r"
+& $cerrarEdge; Acceso ([Environment]::GetFolderPath("Desktop")) "--app=$app"; Start-Process $exe; $r = Comando
+Espero ($r -match "--app=https://pieromusica.github.io/estudio-musical/\?titulo=Canci[^ ]*&artista=Ana" -and $r -notmatch "app-id") "en la app del acceso directo del escritorio: $r"
+& $cerrarEdge
+Remove-Item "$([Environment]::GetFolderPath("Desktop"))\Estudio Musical.lnk", "$([Environment]::GetFolderPath("Programs"))\Estudio Musical.lnk"
+
 Start-Process "salida\Instalar-Spotify-a-Estudio-Musical.exe" "/S" -Wait
 Espero (Test-Path $exe) "se puede reinstalar encima con el programa abierto"
 Limpiar; Start-Process $exe "/inicio"; Start-Sleep 2; Start-Process "$dir\Desinstalar.exe" "/S" -Wait; Start-Sleep 6

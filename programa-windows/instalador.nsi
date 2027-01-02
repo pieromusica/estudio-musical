@@ -38,7 +38,7 @@ Section "El programa" S1
   CreateShortcut "$SMPROGRAMS\${NOMBRE}.lnk" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${DESINST}" "DisplayName" "${NOMBRE}"
   WriteRegStr HKCU "${DESINST}" "DisplayIcon" "$INSTDIR\${EXE}"
-  WriteRegStr HKCU "${DESINST}" "DisplayVersion" "1.0"
+  WriteRegStr HKCU "${DESINST}" "DisplayVersion" "1.1"
   WriteRegStr HKCU "${DESINST}" "Publisher" "Estudio Musical"
   WriteRegStr HKCU "${DESINST}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
   WriteRegDWORD HKCU "${DESINST}" "NoModify" 1

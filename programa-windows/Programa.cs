@@ -3,14 +3,17 @@
 //  app la canción que suena en el programa de Spotify (Ctrl + Alt + M o clic
 //  en el ícono). Lee sólo título y artista, de lo que Windows ya muestra en
 //  sus controles multimedia. No usa claves, no guarda canciones y lo único
-//  que abre es la app, en el navegador.
+//  que abre es la app: la instalada en la PC o, si no está, el navegador.
 // =====================================================================
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -63,7 +66,7 @@ static class Lector
 
 class Programa : ApplicationContext
 {
-    const string APP = "https://pieromusica.github.io/estudio-musical/", NOMBRE = "Spotify a Estudio Musical", CLAVE = @"Software\EstudioMusicalSpotify", INICIO = @"Software\Microsoft\Windows\CurrentVersion\Run", VALOR = "EstudioMusicalSpotify";
+    const string APP = "https://pieromusica.github.io/estudio-musical/", NOMBRE = "Spotify a Estudio Musical", CLAVE = @"Software\EstudioMusicalSpotify", INICIO = @"Software\Microsoft\Windows\CurrentVersion\Run", VALOR = "EstudioMusicalSpotify", INSTALADA = "La app instalada en la PC";
     readonly NotifyIcon icono; readonly Teclas teclas; readonly Control hilo = new Control(); int ocupado;
 
     Programa(EventWaitHandle pedido, bool callado)
@@ -73,7 +76,7 @@ class Programa : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Enviar lo que suena", null, (o, e) => Enviar()) { ShortcutKeyDisplayString = teclas.Texto, Font = new Font(menu.Font, FontStyle.Bold) });
         var abrir = new ToolStripMenuItem("Abrir la app en");
-        foreach (var n in new[] { "Edge", "Chrome", "El navegador de siempre" }) { var nombre = n; abrir.DropDownItems.Add(new ToolStripMenuItem(n, null, (o, e) => Navegador = nombre)); }
+        foreach (var n in new[] { INSTALADA, "Edge", "Chrome", "El navegador de siempre" }) { var nombre = n; abrir.DropDownItems.Add(new ToolStripMenuItem(n, null, (o, e) => Navegador = nombre)); }
         abrir.DropDownOpening += (o, e) => { foreach (ToolStripMenuItem x in abrir.DropDownItems) x.Checked = x.Text == Navegador; };
         menu.Items.Add(abrir);
         var inicio = new ToolStripMenuItem("Arrancar con Windows", null, (o, e) => ArrancaSolo = !ArrancaSolo); menu.Items.Add(inicio);
@@ -109,17 +112,44 @@ class Programa : ApplicationContext
 
     static void Abrir(string url)
     {
-        string exe = Navegador == "Edge" ? "msedge.exe" : Navegador == "Chrome" ? "chrome.exe" : null, ruta = null;
+        var inst = Navegador == INSTALADA ? Instalada() : null;
+        if (inst != null) { Process.Start(new ProcessStartInfo(inst[0], ConDireccion(inst[1], url)) { UseShellExecute = false }); return; }
+        string exe = Navegador == "Edge" || Navegador == INSTALADA ? "msedge.exe" : Navegador == "Chrome" ? "chrome.exe" : null, ruta = null;
         if (exe != null) foreach (var raiz in new[] { Registry.CurrentUser, Registry.LocalMachine })
             using (var k = raiz.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exe)) { var r = (k?.GetValue("") as string)?.Trim('"'); if (ruta == null && r != null && File.Exists(r)) ruta = r; }
         // la dirección ya va codificada: no puede traer comillas ni espacios
         Process.Start(ruta != null ? new ProcessStartInfo(ruta, "\"" + url + "\"") { UseShellExecute = false } : new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
+    // La app instalada es un acceso directo a Edge o Chrome: con la dirección (--app=…, el de Instalar-Estudio-Musical.exe) o con un número de app (--app-id=…, instalada desde el navegador)
+    static string[] Instalada()
+    {
+        var fijados = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+        var carpetas = new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.CommonPrograms }.Select(Environment.GetFolderPath).Concat(new[] { fijados });
+        object shell = null;
+        foreach (var carpeta in carpetas.Where(Directory.Exists))
+        {
+            string[] accesos; try { accesos = Directory.GetFiles(carpeta, "*.lnk").Concat(Directory.GetDirectories(carpeta).SelectMany(d => { try { return Directory.GetFiles(d, "*.lnk"); } catch (Exception) { return new string[0]; } })).ToArray(); } catch (Exception) { continue; }
+            foreach (var a in accesos)
+                try
+                {
+                    if (shell == null) shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                    var l = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { a });
+                    string exe = (string)l.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, l, null), arg = (string)l.GetType().InvokeMember("Arguments", BindingFlags.GetProperty, null, l, null);
+                    if (!new[] { "msedge", "msedge_proxy", "chrome", "chrome_proxy" }.Contains(Path.GetFileNameWithoutExtension(exe).ToLowerInvariant()) || !File.Exists(exe)) continue;
+                    if (DIRECTA.IsMatch(arg) || (arg.Contains("--app-id=") && Path.GetFileName(a).StartsWith("Estudio", StringComparison.OrdinalIgnoreCase))) return new[] { exe, arg };
+                }
+                catch (Exception) { }
+        }
+        return null;
+    }
+    static readonly Regex DIRECTA = new Regex("\"?--app=\"?" + Regex.Escape(APP.TrimEnd('/')) + "[^\\s\"]*\"?", RegexOptions.IgnoreCase);
+    static string ConDireccion(string arg, string url) => DIRECTA.IsMatch(arg) ? DIRECTA.Replace(arg, _ => "\"--app=" + url + "\"") : arg + " \"--app-launch-url-for-shortcuts-menu-item=" + url + "\"";
+
     static string Navegador
     {
-        get { using (var k = Registry.CurrentUser.OpenSubKey(CLAVE)) return k?.GetValue("Navegador") as string ?? "Edge"; } // ahí está la extensión que trae los cifrados
-        set { using (var k = Registry.CurrentUser.CreateSubKey(CLAVE)) k.SetValue("Navegador", value); }
+        get { using (var k = Registry.CurrentUser.OpenSubKey(CLAVE)) return k?.GetValue("AbrirEn") as string ?? INSTALADA; } // si no está instalada, Edge
+        set { using (var k = Registry.CurrentUser.CreateSubKey(CLAVE)) k.SetValue("AbrirEn", value); }
     }
     static bool ArrancaSolo
     {
