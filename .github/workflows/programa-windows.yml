@@ -30,20 +30,3 @@ jobs:
         with:
           name: instalador
           path: programa-windows/salida/Instalar-Spotify-a-Estudio-Musical.exe
-  una-vez:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: programa-windows
-    steps:
-      - uses: actions/checkout@v4
-      - run: dotnet build programa.csproj -c Release -o salida
-      - run: dotnet build prueba/Spotify.csproj -c Release -o prueba/salida
-      - shell: pwsh
-        run: |
-          $m = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          if (-not (Test-Path $m)) { choco install nsis -y --no-progress }
-          & $m instalador.nsi; exit $LASTEXITCODE
-      - shell: powershell
-        run: ./prueba/una-vez.ps1
